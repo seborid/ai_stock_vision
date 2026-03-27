@@ -1,6 +1,3 @@
-"""
-股票行情查看器 - 主程序入口（左右布局版本）
-"""
 import sys
 import tkinter as tk
 from tkinter import messagebox
@@ -12,7 +9,6 @@ from stock_viewer import StockViewer
 
 
 def main():
-    """主函数"""
     try:
         # 创建主窗口
         root = tk.Tk()

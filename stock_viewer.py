@@ -1,9 +1,3 @@
-"""
-股票行情查看器 - Tkinter界面实现（左右布局）
-支持显示股票基本信息、快速查询和matplotlib图表（K线图和走势线图）
-
-重构版本：使用模块化设计，将功能分离到不同的模块中
-"""
 import tkinter as tk
 from tkinter import ttk, messagebox
 import matplotlib
