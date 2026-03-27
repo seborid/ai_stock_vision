@@ -1,29 +1,32 @@
 """
 股票行情查看器 - Tkinter界面实现（左右布局）
 支持显示股票基本信息、快速查询和matplotlib图表（K线图和走势线图）
+
+重构版本：使用模块化设计，将功能分离到不同的模块中
 """
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk, messagebox
 import matplotlib
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from matplotlib.figure import Figure
-from matplotlib.patches import Rectangle
-from matplotlib.lines import Line2D
-import matplotlib.dates as mdates
-from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 import os
-import json
 
 # 设置matplotlib中文字体支持
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
-# 中国股市颜色标准
-COLOR_UP = '#FF0000'      # 红色 - 上涨
-COLOR_DOWN = '#00FF00'    # 绿色 - 下跌
-COLOR_FLAT = '#808080'    # 灰色 - 平盘
+# 导入自定义模块
+try:
+    # 尝试相对导入（作为包使用时）
+    from .constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
+    from .styles import setup_styles
+    from .chart_manager import ChartManager
+    from .quick_list import QuickListManager
+except ImportError:
+    # 回退到绝对导入（直接运行时）
+    from constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
+    from styles import setup_styles
+    from chart_manager import ChartManager
+    from quick_list import QuickListManager
 
 
 class StockViewer:
@@ -34,18 +37,18 @@ class StockViewer:
         self.root.title("股票行情查看器")
         self.root.geometry("1200x800")
 
+        # 配置ttk样式
+        setup_styles()
+
         # 导入StockDataAPI
-        from stock_api import StockDataAPI
+        try:
+            from .stock_api import StockDataAPI
+        except ImportError:
+            from stock_api import StockDataAPI
         self.api = StockDataAPI()
 
         # 当前显示的股票数据
         self.current_data: Optional[Dict[str, Any]] = None
-
-        # 当前图表类型 ('candlestick' 或 'line')
-        self.chart_type = 'candlestick'
-
-        # 快速查询股票列表 [{code: '600519', name: '贵州茅台'}, ...]
-        self.quick_stocks: List[Dict[str, str]] = []
 
         # 快速查询列表保存文件
         self.quick_list_file = os.path.join(
@@ -55,16 +58,27 @@ class StockViewer:
         # 创建界面组件
         self.create_widgets()
 
+        # 初始化快速列表管理器
+        self.quick_list_manager = QuickListManager(
+            self.quick_listbox,
+            self.api,
+            self.quick_list_file
+        )
+        self.quick_list_manager.set_stock_selected_callback(self.on_quick_list_stock_selected)
+
         # 加载快速查询列表
-        self.load_quick_list()
+        self.quick_list_manager.load()
 
         # 加载默认数据
         self.load_default_data()
 
     def create_widgets(self):
         """创建所有界面组件（左右布局）"""
+        # 设置根窗口背景
+        self.root.configure(bg=COLORS['bg_secondary'])
+
         # 主框架
-        main_frame = ttk.Frame(self.root, padding="5")
+        main_frame = tk.Frame(self.root, bg=COLORS['bg_secondary'], padx=5, pady=5)
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
 
         # 配置网格权重
@@ -75,7 +89,7 @@ class StockViewer:
         main_frame.rowconfigure(0, weight=1)
 
         # ========== 左侧面板（25%） ==========
-        left_panel = ttk.Frame(main_frame)
+        left_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         left_panel.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
 
         # 左侧顶部：快速查询
@@ -119,9 +133,6 @@ class StockViewer:
         quick_list_frame.rowconfigure(0, weight=1)
         quick_list_frame.columnconfigure(0, weight=1)
 
-        # 绑定双击事件
-        self.quick_listbox.bind('<Double-Button-1>', self.on_quick_list_double_click)
-
         # 删除按钮
         delete_btn = ttk.Button(
             quick_list_frame,
@@ -131,71 +142,111 @@ class StockViewer:
         delete_btn.grid(row=1, column=0, columnspan=2, pady=(5, 0), sticky=(tk.W, tk.E))
 
         # ========== 右侧主内容区（75%） ==========
-        right_panel = ttk.Frame(main_frame)
+        right_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         right_panel.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
         right_panel.columnconfigure(0, weight=1)
 
         # 右侧1: 股票信息框架
-        info_frame = ttk.LabelFrame(right_panel, text="股票信息", padding="10")
-        info_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
-
-        # 第一行：股票名称和代码
-        name_code_frame = ttk.Frame(info_frame)
-        name_code_frame.grid(row=0, column=0, sticky=(tk.W, tk.E))
-
-        self.name_label = ttk.Label(
-            name_code_frame,
-            text="--",
-            font=('Arial', 18, 'bold')
-        )
-        self.name_label.grid(row=0, column=0, sticky=tk.W)
-
-        self.code_label = ttk.Label(
-            name_code_frame,
-            text="--",
-            font=('Arial', 14)
-        )
-        self.code_label.grid(row=0, column=1, sticky=tk.W, padx=(10, 0))
-
-        # 第二行：当前价格
-        self.price_label = tk.Label(
-            info_frame,
-            text="--.--",
-            font=('Arial', 36, 'bold'),
-            fg='black'
-        )
-        self.price_label.grid(row=1, column=0, pady=(10, 5), sticky=tk.W)
-
-        # 第三行：涨跌幅和涨跌额
-        change_frame = ttk.Frame(info_frame)
-        change_frame.grid(row=2, column=0, sticky=tk.W)
-
-        self.change_percent_label = tk.Label(
-            change_frame,
-            text="--%",
-            font=('Arial', 16, 'bold'),
-            fg='black'
-        )
-        self.change_percent_label.grid(row=0, column=0, sticky=tk.W)
-
-        self.change_amount_label = tk.Label(
-            change_frame,
-            text="--",
-            font=('Arial', 16),
-            fg='black'
-        )
-        self.change_amount_label.grid(row=0, column=1, sticky=tk.W, padx=(10, 0))
-
-        # 第四行：添加到快速查询按钮
-        add_quick_btn = ttk.Button(
-            info_frame,
-            text="➕ 加入快速查询",
-            command=self.add_to_quick_list
-        )
-        add_quick_btn.grid(row=3, column=0, pady=(5, 0), sticky=tk.W)
+        self.create_info_frame(right_panel)
 
         # 右侧2: 详细信息框架
-        detail_frame = ttk.LabelFrame(right_panel, text="详细信息", padding="10")
+        self.create_detail_frame(right_panel)
+
+        # 右侧3: 图表区域框架
+        self.create_chart_frame(right_panel)
+
+    def create_info_frame(self, parent):
+        """创建股票信息框架"""
+        info_frame = tk.Frame(parent, bg='white', relief='flat', bd=1)
+        info_frame.configure(highlightbackground='#dee2e6', highlightthickness=1)
+        info_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10), padx=5)
+
+        # Inner container with padding
+        info_inner = tk.Frame(info_frame, bg='white')
+        info_inner.pack(fill=tk.BOTH, expand=True, padx=20, pady=15)
+
+        # 第一行：股票名称和代码badge
+        header_row = tk.Frame(info_inner, bg='white')
+        header_row.pack(fill=tk.X, pady=(0, 5))
+
+        self.name_label = tk.Label(
+            header_row,
+            text="--",
+            font=('Arial', 28, 'bold'),
+            bg='white', fg='#212529'
+        )
+        self.name_label.pack(side=tk.LEFT)
+
+        # 代码badge
+        self.code_badge = tk.Frame(header_row, bg='#e9ecef')
+        self.code_badge.pack(side=tk.LEFT, padx=(10, 0))
+        self.code_label_badge = tk.Label(
+            self.code_badge,
+            text="--",
+            font=('Arial', 11, 'bold'),
+            bg='#e9ecef', fg='#495057'
+        )
+        self.code_label_badge.pack(padx=10, pady=4)
+
+        # 时间戳
+        self.timestamp_label = tk.Label(
+            header_row,
+            text="",
+            font=('Arial', 10),
+            bg='white', fg='#6c757d'
+        )
+        self.timestamp_label.pack(side=tk.RIGHT)
+
+        # 第二行：价格和涨跌幅
+        price_row = tk.Frame(info_inner, bg='white')
+        price_row.pack(fill=tk.X, pady=(10, 0))
+
+        self.price_label = tk.Label(
+            price_row,
+            text="--.--",
+            font=('Arial', 36, 'bold'),
+            bg='white', fg='black'
+        )
+        self.price_label.pack(side=tk.LEFT)
+
+        # 涨跌幅badge
+        self.change_badge = tk.Frame(price_row, bg='#6c757d')
+        self.change_badge.pack(side=tk.LEFT, padx=(15, 0))
+        self.change_label_badge = tk.Label(
+            self.change_badge,
+            text="--",
+            font=('Arial', 14, 'bold'),
+            bg='#6c757d', fg='white'
+        )
+        self.change_label_badge.pack(padx=12, pady=6)
+
+        # 涨跌额
+        self.change_amount_label_modern = tk.Label(
+            price_row,
+            text="--",
+            font=('Arial', 14),
+            bg='white', fg='#6c757d'
+        )
+        self.change_amount_label_modern.pack(side=tk.LEFT, padx=(10, 0))
+
+        # 第三行：操作按钮
+        action_row = tk.Frame(info_inner, bg='white')
+        action_row.pack(fill=tk.X, pady=(12, 0))
+
+        add_quick_btn = tk.Button(
+            action_row,
+            text="★ 加入监控",
+            font=('Arial', 11),
+            bg='#f8f9fa', fg='#212529',
+            relief='flat', padx=15, pady=8,
+            cursor='hand2',
+            command=self.add_to_quick_list
+        )
+        add_quick_btn.pack(side=tk.LEFT)
+
+    def create_detail_frame(self, parent):
+        """创建详细信息框架"""
+        detail_frame = ttk.LabelFrame(parent, text="详细信息", padding="10")
         detail_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
 
         # 创建详细信息标签（3列2行布局）
@@ -220,49 +271,65 @@ class StockViewer:
 
             setattr(self, f'{attr_name}_label', detail_label)
 
-        # 右侧3: 图表区域框架
-        chart_frame = ttk.LabelFrame(right_panel, text="价格走势图", padding="10")
-        chart_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+    def create_chart_frame(self, parent):
+        """创建图表区域框架"""
+        chart_frame = tk.Frame(parent, bg='white', relief='flat', bd=1)
+        chart_frame.configure(highlightbackground='#dee2e6', highlightthickness=1)
+        chart_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10), padx=5)
 
-        right_panel.rowconfigure(2, weight=1)
+        parent.rowconfigure(2, weight=1)
         chart_frame.columnconfigure(0, weight=1)
-        chart_frame.rowconfigure(1, weight=1)
+        chart_frame.rowconfigure(2, weight=1)
 
-        # 图表切换按钮
-        button_frame = ttk.Frame(chart_frame)
-        button_frame.grid(row=0, column=0, pady=(0, 10))
+        # 图表切换按钮和时间选择器
+        button_frame = tk.Frame(chart_frame, bg='white')
+        button_frame.grid(row=0, column=0, pady=(10, 10), sticky=tk.W, padx=15)
 
-        ttk.Button(
-            button_frame,
+        # 图表类型切换
+        chart_type_frame = tk.Frame(button_frame, bg='white')
+        chart_type_frame.pack(side=tk.LEFT, padx=(0, 20))
+
+        tk.Button(
+            chart_type_frame,
             text="K线图",
+            font=('Arial', 10),
+            bg='#e9ecef', fg='#495057',
+            relief='flat', padx=12, pady=6,
+            cursor='hand2',
             command=lambda: self.switch_chart_type('candlestick')
-        ).grid(row=0, column=0, padx=(0, 5))
+        ).pack(side=tk.LEFT, padx=(0, 5))
 
-        ttk.Button(
-            button_frame,
+        tk.Button(
+            chart_type_frame,
             text="走势线图",
+            font=('Arial', 10),
+            bg='#e9ecef', fg='#495057',
+            relief='flat', padx=12, pady=6,
+            cursor='hand2',
             command=lambda: self.switch_chart_type('line')
-        ).grid(row=0, column=1)
+        ).pack(side=tk.LEFT)
 
-        # 创建matplotlib图表区域
-        self.create_chart_area(chart_frame)
+        # 时间周期选择器
+        period_frame = tk.Frame(button_frame, bg='white')
+        period_frame.pack(side=tk.LEFT)
 
-    def create_chart_area(self, parent_frame):
-        """创建matplotlib图表区域"""
-        # 创建matplotlib图形
-        self.fig = Figure(figsize=(8, 4), dpi=100)
-        self.ax = self.fig.add_subplot(111)
+        periods = [('全部', 0), ('5天', 5), ('3天', 3)]
 
-        # 设置初始图形
-        self.ax.set_title('股票价格走势')
-        self.ax.set_xlabel('日期')
-        self.ax.set_ylabel('价格')
-        self.ax.grid(True, alpha=0.3)
+        for label, days in periods:
+            btn = tk.Button(
+                period_frame,
+                text=label,
+                font=('Arial', 10),
+                bg='#e9ecef', fg='#495057',
+                relief='flat', padx=12, pady=6,
+                cursor='hand2'
+            )
+            btn.pack(side=tk.LEFT, padx=(0, 5))
+            btn.bind('<Button-1>', lambda e, d=days, b=btn: self.select_period(d, b))
 
-        # 创建画布并嵌入到tkinter
-        self.canvas = FigureCanvasTkAgg(self.fig, master=parent_frame)
-        self.canvas.draw()
-        self.canvas.get_tk_widget().grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        # 创建图表管理器
+        self.chart_manager = ChartManager(chart_frame)
+        self.chart_manager.period_buttons = period_frame.children
 
     def update_display(self, data: Dict[str, Any]):
         """更新界面显示"""
@@ -270,7 +337,14 @@ class StockViewer:
 
         # 更新股票名称和代码
         self.name_label.config(text=data.get('stock_name', '--'))
-        self.code_label.config(text=data.get('stock_code', '--'))
+        self.code_label_badge.config(text=data.get('stock_code', '--'))
+
+        # 更新时间戳
+        timestamp = data.get('timestamp', '')
+        if timestamp:
+            self.timestamp_label.config(text=f"更新时间: {timestamp}")
+        else:
+            self.timestamp_label.config(text="")
 
         # 获取涨跌幅信息
         change_percent = data.get('change_percent', '0')
@@ -282,11 +356,22 @@ class StockViewer:
 
         # 更新价格标签
         self.price_label.config(text=current_price, fg=color)
-        self.change_percent_label.config(
+
+        # 更新badge颜色
+        if change_percent.startswith('+'):
+            badge_bg = COLORS['danger']  # Red for up in China
+        elif change_percent.startswith('-'):
+            badge_bg = COLORS['success']  # Green for down in China
+        else:
+            badge_bg = '#6c757d'  # Gray for flat
+
+        self.change_badge.config(bg=badge_bg)
+        self.change_label_badge.config(
             text=f"{change_percent}%",
-            fg=color
+            bg=badge_bg, fg='white'
         )
-        self.change_amount_label.config(
+
+        self.change_amount_label_modern.config(
             text=f"{change_amount}",
             fg=color
         )
@@ -304,7 +389,7 @@ class StockViewer:
 
         # 更新图表
         if 'historical_data' in data:
-            self.update_chart(data['historical_data'])
+            self.chart_manager.update_chart(data['historical_data'])
 
     def get_price_color(self, change_percent: str) -> str:
         """根据涨跌幅获取颜色（中国股市标准：红涨绿跌）"""
@@ -343,144 +428,15 @@ class StockViewer:
 
     def switch_chart_type(self, chart_type: str):
         """切换图表类型"""
-        self.chart_type = chart_type
+        self.chart_manager.switch_chart_type(chart_type)
         if self.current_data and 'historical_data' in self.current_data:
-            self.update_chart(self.current_data['historical_data'])
+            self.chart_manager.update_chart(self.current_data['historical_data'])
 
-    def update_chart(self, historical_data: List[Dict[str, Any]]):
-        """更新图表显示"""
-        # 清除之前的图形
-        self.ax.clear()
-
-        if not historical_data:
-            self.ax.text(0.5, 0.5, '暂无历史数据',
-                        ha='center', va='center', transform=self.ax.transAxes)
-            self.canvas.draw()
-            return
-
-        # 根据图表类型绘制
-        if self.chart_type == 'candlestick':
-            self.draw_candlestick_chart(historical_data)
-        else:
-            self.draw_line_chart(historical_data)
-
-        self.canvas.draw()
-
-    def draw_candlestick_chart(self, historical_data: List[Dict[str, Any]]):
-        """绘制K线图"""
-        # 准备数据
-        dates = []
-        opens = []
-        highs = []
-        lows = []
-        closes = []
-
-        for item in historical_data:
-            try:
-                date_str = item.get('date', '')
-                date_obj = datetime.strptime(date_str, '%Y-%m-%d')
-                dates.append(date_obj)
-
-                opens.append(float(item.get('open', 0)))
-                highs.append(float(item.get('high', 0)))
-                lows.append(float(item.get('low', 0)))
-                closes.append(float(item.get('close', 0)))
-            except (ValueError, AttributeError) as e:
-                print(f"解析数据出错: {e}")
-                continue
-
-        if not dates:
-            return
-
-        # 设置X轴为日期格式
-        self.ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
-        self.ax.xaxis.set_major_locator(mdates.DayLocator())
-
-        # 绘制K线
-        width = 0.6
-        width2 = 0.1
-
-        for i, (date, open_p, high, low, close) in enumerate(
-            zip(dates, opens, highs, lows, closes)
-        ):
-            # 确定颜色（红涨绿跌）
-            if close > open_p:
-                color = COLOR_UP
-            elif close < open_p:
-                color = COLOR_DOWN
-            else:
-                color = COLOR_FLAT
-
-            # 转换日期为matplotlib的日期格式
-            date_num = mdates.date2num(date)
-
-            # 绘制上下影线
-            self.ax.plot([date_num, date_num], [low, high],
-                        color=color, linewidth=1)
-
-            # 绘制K线实体
-            if close > open_p:  # 阳线
-                height = close - open_p
-                bottom = open_p
-            elif close < open_p:  # 阴线
-                height = open_p - close
-                bottom = close
-            else:  # 平盘
-                height = 0.001
-                bottom = close - 0.0005
-
-            rect = Rectangle(
-                (date_num - width / 2, bottom),
-                width, height,
-                facecolor=color, edgecolor=color
-            )
-            self.ax.add_patch(rect)
-
-        # 设置标题和标签
-        self.ax.set_title('K线图')
-        self.ax.set_xlabel('日期')
-        self.ax.set_ylabel('价格')
-        self.ax.grid(True, alpha=0.3)
-
-        # 自动调整日期标签
-        self.fig.autofmt_xdate()
-
-    def draw_line_chart(self, historical_data: List[Dict[str, Any]]):
-        """绘制价格走势线图"""
-        # 准备数据
-        dates = []
-        closes = []
-
-        for item in historical_data:
-            try:
-                date_str = item.get('date', '')
-                date_obj = datetime.strptime(date_str, '%Y-%m-%d')
-                dates.append(date_obj)
-                closes.append(float(item.get('close', 0)))
-            except (ValueError, AttributeError) as e:
-                print(f"解析数据出错: {e}")
-                continue
-
-        if not dates:
-            return
-
-        # 设置X轴为日期格式
-        self.ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
-        self.ax.xaxis.set_major_locator(mdates.DayLocator())
-
-        # 绘制折线图
-        self.ax.plot(dates, closes, color=COLOR_UP, linewidth=2, marker='o', markersize=4)
-
-        # 设置标题和标签
-        self.ax.set_title('价格走势图')
-        self.ax.set_xlabel('日期')
-        self.ax.set_ylabel('收盘价')
-        self.ax.grid(True, alpha=0.3)
-
-        # 自动调整日期标签
-        self.fig.autofmt_xdate()
-
-    # ========== 快速查询相关方法 ==========
+    def select_period(self, days: int, btn: tk.Button):
+        """选择时间周期"""
+        self.chart_manager.set_period(days, btn)
+        if self.current_data and 'historical_data' in self.current_data:
+            self.chart_manager.update_chart(self.current_data['historical_data'])
 
     def add_to_quick_list(self):
         """将当前股票添加到快速查询列表"""
@@ -491,80 +447,18 @@ class StockViewer:
         stock_code = self.current_data.get('stock_code', '')
         stock_name = self.current_data.get('stock_name', '')
 
-        # 检查是否已存在
-        for item in self.quick_stocks:
-            if item['code'] == stock_code:
-                messagebox.showinfo("提示", f"{stock_name}({stock_code}) 已在快速查询列表中")
-                return
-
-        # 添加到列表
-        self.quick_stocks.append({
-            'code': stock_code,
-            'name': stock_name
-        })
-
-        # 更新列表框显示
-        self.update_quick_listbox()
-
-        # 保存到文件
-        self.save_quick_list()
-
-        messagebox.showinfo("成功", f"已将 {stock_name}({stock_code}) 添加到快速查询")
+        self.quick_list_manager.add_stock(stock_code, stock_name)
 
     def delete_from_quick_list(self):
         """从快速查询列表中删除选中的股票"""
-        selection = self.quick_listbox.curselection()
-        if not selection:
-            messagebox.showwarning("提示", "请选择要删除的股票")
-            return
+        self.quick_list_manager.delete_selected()
 
-        index = selection[0]
-        if 0 <= index < len(self.quick_stocks):
-            stock = self.quick_stocks.pop(index)
-            self.update_quick_listbox()
-            self.save_quick_list()
-            messagebox.showinfo("成功", f"已删除 {stock['name']}({stock['code']})")
-
-    def on_quick_list_double_click(self, event):
-        """双击快速列表项时的处理"""
-        selection = self.quick_listbox.curselection()
-        if not selection:
-            return
-
-        index = selection[0]
-        if 0 <= index < len(self.quick_stocks):
-            stock = self.quick_stocks[index]
-            # 清空输入框并查询
-            self.code_entry.delete(0, tk.END)
-            self.code_entry.insert(0, stock['code'])
-            self.search_stock()
-
-    def update_quick_listbox(self):
-        """更新快速查询列表框显示"""
-        self.quick_listbox.delete(0, tk.END)
-        for stock in self.quick_stocks:
-            self.quick_listbox.insert(tk.END, f"{stock['code']}\n{stock['name']}")
-
-    def load_quick_list(self):
-        """从文件加载快速查询列表"""
-        try:
-            if os.path.exists(self.quick_list_file):
-                with open(self.quick_list_file, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                    self.quick_stocks = data.get('stocks', [])
-                    self.update_quick_listbox()
-        except Exception as e:
-            print(f"加载快速查询列表失败: {e}")
-            self.quick_stocks = []
-
-    def save_quick_list(self):
-        """保存快速查询列表到文件"""
-        try:
-            os.makedirs(os.path.dirname(self.quick_list_file), exist_ok=True)
-            with open(self.quick_list_file, 'w', encoding='utf-8') as f:
-                json.dump({'stocks': self.quick_stocks}, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"保存快速查询列表失败: {e}")
+    def on_quick_list_stock_selected(self, stock_code: str):
+        """快速列表股票选中回调"""
+        # 清空输入框并查询
+        self.code_entry.delete(0, tk.END)
+        self.code_entry.insert(0, stock_code)
+        self.search_stock()
 
 
 def main():
