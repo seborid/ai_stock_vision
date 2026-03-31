@@ -1,7 +1,7 @@
 import sys
 import tkinter as tk
 from tkinter import messagebox
-from stock_viewer import StockViewer
+from gui.stock_viewer import StockViewer
 
 sys.path.insert(0, '/Users/seborid/python/bdv')
 root = tk.Tk()

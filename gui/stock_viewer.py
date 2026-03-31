@@ -3,11 +3,11 @@ from tkinter import ttk, messagebox
 import matplotlib
 from typing import Dict, Optional, Any
 import os
-from constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
-from styles import setup_styles
-from chart_manager import ChartManager
-from quick_list import QuickListManager
-from stock_api import StockDataAPI
+from gui.constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
+from gui.styles import setup_styles
+from gui.chart_manager import ChartManager
+from api.quick_list import QuickListManager
+from api.stock_api import StockDataAPI
 
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False

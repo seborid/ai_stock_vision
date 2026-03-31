@@ -1,5 +1,5 @@
 import tkinter.ttk as ttk
-from constants import COLORS
+from gui.constants import COLORS
 
 
 def setup_styles():
