@@ -329,16 +329,16 @@ class StockViewer:
             return
         data = self.api.get_stock_by_code(stock_code)
 
-        if data and self.api.validate_stock_data(data):
+        if data:
             self.update_display(data)
         else:
             messagebox.showerror("错误", f"未找到股票代码: {stock_code}")
 
     def load_default_data(self):
-        data = self.api.load_example_data()
-        if data:
-            self.code_entry.insert(0, data.get('stock_code', ''))
-            self.update_display(data)
+        codes = self.quick_list_manager.get_stock_codes()
+        if codes:
+            self.code_entry.insert(0, codes[0])
+            self.search_stock()
 
     def switch_chart_type(self, chart_type: str):
         self.chart_manager.switch_chart_type(chart_type)
