@@ -190,7 +190,6 @@ class StockViewer:
             ('最低', 'low_price'),
             ('成交量', 'volume'),
             ('行业', 'industry'),
-            ('总市值', 'total_market_cap'),
         ]
 
         for i, (label_text, attr_name) in enumerate(detail_labels):
@@ -301,7 +300,6 @@ class StockViewer:
         detail_fields = [
             'open_price', 'prev_close', 'high_price',
             'low_price', 'volume', 'industry',
-            'total_market_cap'
         ]
 
         for field in detail_fields:
