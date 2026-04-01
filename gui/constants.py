@@ -12,7 +12,11 @@ COLORS = {
     'border': '#dee2e6',         
     'primary': '#0061f2',        
     'success': '#28a745',        
-    'danger': '#dc3545',         
+    'danger': '#dc3545',
+    'chat_bg': '#ffffff',
+    'chat_user': '#0061f2',
+    'chat_ai': '#212529',
+    'chat_border': '#dee2e6',
 }
 FONTS = {
     'h1': ('Arial', 28, 'bold'),      

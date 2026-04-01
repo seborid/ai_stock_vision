@@ -51,8 +51,11 @@ class ChartManager:
 
         if self.chart_type == 'candlestick':
             self.draw_candlestick_chart(historical_data)
-        else:
+        elif self.chart_type == 'line':
             self.draw_line_chart(historical_data)
+        elif self.chart_type == 'realtime':
+            # realtime 模式不通过 update_chart 调用，这里仅做占位
+            pass
 
         self.canvas.draw()
 
@@ -160,11 +163,18 @@ class ChartManager:
         self.fig.autofmt_xdate()
 
     def _on_chart_hover(self, event):
-        if event.inaxes != self.ax or self.chart_data is None or self.chart_type != 'line':
+        if event.inaxes != self.ax or self.chart_data is None:
+            return
+        if self.chart_type not in ('line', 'realtime'):
             return
 
         if not self.chart_data.get('dates'):
             return
+
+        if self.chart_type == 'realtime':
+            self._on_realtime_hover(event)
+            return
+
         mouse_date = mdates.num2date(event.xdata)
 
         dates = self.chart_data['dates']
@@ -210,3 +220,98 @@ class ChartManager:
         self.ax.spines['left'].set_color('#dee2e6')
         self.ax.spines['bottom'].set_color('#dee2e6')
         self.fig.autofmt_xdate()
+
+    def draw_realtime_chart(self, data: dict):
+        """绘制实时行情图表 - data 来自 load_realtime_data"""
+        self.ax.clear()
+        self.tooltip_annotation = None
+        self.chart_type = 'realtime'
+
+        points = data.get('points', [])
+        if not points:
+            self.ax.text(0.5, 0.5, '暂无实时数据',
+                        ha='center', va='center', transform=self.ax.transAxes)
+            self.canvas.draw()
+            return
+
+        times = []
+        prices = []
+        for p in points:
+            time_str = p.get('time', '')
+            try:
+                t = datetime.strptime(time_str, '%H:%M:%S')
+            except ValueError:
+                continue
+            times.append(t)
+            prices.append(float(p.get('price', 0)))
+
+        if not times:
+            self.canvas.draw()
+            return
+
+        # 存储供 hover 使用
+        self.chart_data = {
+            'dates': times,
+            'prices': prices,
+            'points': points,
+        }
+
+        self._draw_realtime_from_data(times, prices)
+        self.canvas.draw()
+
+    def _draw_realtime_from_data(self, times, prices):
+        import matplotlib.pyplot as plt
+        self.ax.plot(times, prices, color='#0061f2', linewidth=2)
+        self.ax.fill_between(times, prices, alpha=0.15, color='#0061f2')
+        self.ax.set_title('实时行情')
+        self.ax.set_xlabel('时间')
+        self.ax.set_ylabel('价格')
+        self.ax.grid(True, alpha=0.3, color='#dee2e6', linestyle='-')
+
+        self.ax.spines['top'].set_visible(False)
+        self.ax.spines['right'].set_visible(False)
+        self.ax.spines['left'].set_color('#dee2e6')
+        self.ax.spines['bottom'].set_color('#dee2e6')
+
+        # X轴时间格式化
+        import matplotlib.dates as md
+        self.ax.xaxis.set_major_formatter(md.DateFormatter('%H:%M'))
+        self.fig.autofmt_xdate()
+
+    def _on_realtime_hover(self, event):
+        if not self.chart_data or not self.chart_data.get('dates'):
+            return
+
+        times = self.chart_data['dates']
+        prices = self.chart_data['prices']
+        points = self.chart_data.get('points', [])
+
+        mouse_t = mdates.num2date(event.xdata)
+
+        closest_idx = min(range(len(times)),
+                         key=lambda i: abs((times[i] - mouse_t).total_seconds()))
+        closest_time = times[closest_idx]
+        closest_price = prices[closest_idx]
+
+        self.ax.clear()
+        self._draw_realtime_from_data(times, prices)
+
+        self.ax.axhline(y=closest_price, color='#0061f2', linestyle='--', alpha=0.5, linewidth=1)
+        self.ax.axvline(x=mdates.date2num(closest_time), color='#0061f2', linestyle='--', alpha=0.5, linewidth=1)
+
+        time_str = closest_time.strftime('%H:%M:%S')
+        point_info = points[closest_idx] if closest_idx < len(points) else {}
+        vol = point_info.get('volume', 0)
+        avg = point_info.get('avg_price', 0)
+        tooltip_text = f'{time_str}\n价格: {closest_price:.2f}\n均 价: {avg:.2f}\n成交量: {vol}'
+        bbox_props = dict(boxstyle='round,pad=0.5', fc='yellow', alpha=0.8)
+        self.ax.annotate(
+            tooltip_text,
+            xy=(event.xdata, event.ydata),
+            xytext=(10, 10),
+            textcoords='offset points',
+            bbox=bbox_props,
+            fontsize=9,
+            arrowprops=dict(arrowstyle='->', connectionstyle='arc3,rad=0')
+        )
+        self.canvas.draw()
