@@ -77,8 +77,8 @@ class ChartManager:
 
         if not dates:
             return
-        self.ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
-        self.ax.xaxis.set_major_locator(mdates.DayLocator())
+        self.ax.xaxis.set_major_formatter(mdates.AutoDateFormatter(mdates.AutoDateLocator()))
+        self.ax.xaxis.set_major_locator(mdates.AutoDateLocator())
         width = 0.6
 
         for date, open_p, high, low, close in zip(dates, opens, highs, lows, closes):
@@ -143,8 +143,8 @@ class ChartManager:
             'volumes': volumes
         }
 
-        self.ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
-        self.ax.xaxis.set_major_locator(mdates.DayLocator())
+        self.ax.xaxis.set_major_formatter(mdates.AutoDateFormatter(mdates.AutoDateLocator()))
+        self.ax.xaxis.set_major_locator(mdates.AutoDateLocator())
         self.ax.plot(dates, closes, color=COLOR_UP, linewidth=2, marker='o', markersize=4)
         self.ax.fill_between(dates, closes, alpha=0.1, color=COLOR_UP)
         self.ax.set_title('价格走势图')
@@ -197,8 +197,8 @@ class ChartManager:
     def _draw_line_chart_from_data(self, chart_data):
         dates = chart_data['dates']
         closes = chart_data['prices']
-        self.ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
-        self.ax.xaxis.set_major_locator(mdates.DayLocator())
+        self.ax.xaxis.set_major_formatter(mdates.AutoDateFormatter(mdates.AutoDateLocator()))
+        self.ax.xaxis.set_major_locator(mdates.AutoDateLocator())
         self.ax.plot(dates, closes, color=COLOR_UP, linewidth=2, marker='o', markersize=4)
         self.ax.fill_between(dates, closes, alpha=0.1, color=COLOR_UP)
         self.ax.set_title('价格走势图')

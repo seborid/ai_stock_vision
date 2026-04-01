@@ -244,7 +244,7 @@ class StockViewer:
         period_frame = tk.Frame(button_frame, bg='white')
         period_frame.pack(side=tk.LEFT)
 
-        periods = [('全部', 0), ('5天', 5), ('3天', 3)]
+        periods = [('1年', 365), ('3月', 90), ('1月', 30), ('7天', 7)]
 
         for label, days in periods:
             btn = tk.Button(
