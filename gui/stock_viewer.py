@@ -189,7 +189,8 @@ class StockViewer:
             ('最高', 'high_price'),
             ('最低', 'low_price'),
             ('成交量', 'volume'),
-            ('成交额', 'amount')
+            ('行业', 'industry'),
+            ('总市值', 'total_market_cap'),
         ]
 
         for i, (label_text, attr_name) in enumerate(detail_labels):
@@ -299,7 +300,8 @@ class StockViewer:
 
         detail_fields = [
             'open_price', 'prev_close', 'high_price',
-            'low_price', 'volume', 'amount'
+            'low_price', 'volume', 'industry',
+            'total_market_cap'
         ]
 
         for field in detail_fields:
@@ -324,11 +326,11 @@ class StockViewer:
 
     def search_stock(self):
         stock_code = self.code_entry.get().strip()
+        print("查询股票信息:"+stock_code)
         if not stock_code:
             messagebox.showwarning("提示", "请输入股票代码")
             return
         data = self.api.get_stock_by_code(stock_code)
-
         if data:
             self.update_display(data)
         else:

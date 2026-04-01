@@ -1,5 +1,6 @@
 import json
 import os
+import ast
 from typing import Dict, Optional, Any, List
 import akshare as ak
 from datetime import datetime, timedelta
@@ -17,6 +18,9 @@ class StockDataAPI:
     def _history_path(self, stock_code: str) -> str:
         return os.path.join(self.data_dir, f'history_{stock_code}.json')
 
+    def _info_path(self, stock_code: str) -> str:
+        return os.path.join(self.data_dir, f'info_{stock_code}.json')
+
     def _to_tx_symbol(self, stock_code: str) -> str:
         if stock_code.startswith(('sh', 'sz', 'bj')):
             return stock_code
@@ -28,9 +32,66 @@ class StockDataAPI:
             return f'bj{stock_code}'
         return f'sz{stock_code}'
 
+    def _to_xq_symbol(self, stock_code: str) -> str:
+        code = self._strip_prefix(stock_code)
+        if code.startswith(('6', '9')):
+            return f'SH{code}'
+        if code.startswith(('0', '3')):
+            return f'SZ{code}'
+        if code.startswith(('8', '4')):
+            return f'BJ{code}'
+        return f'SZ{code}'
+
+    def _strip_prefix(self, stock_code: str) -> str:
+        for prefix in ('sh', 'sz', 'bj', 'SH', 'SZ', 'BJ'):
+            if stock_code.startswith(prefix):
+                return stock_code[len(prefix):]
+        return stock_code
+
     def _format_volume(self, volume) -> str:
         wan_shou = float(volume) / 10000
         return f"{wan_shou:.1f}万手"
+
+    def _format_market_cap(self, value) -> str:
+        yi = float(value) / 100000000
+        return f"{yi:.2f}亿"
+
+    def _parse_industry(self, raw) -> str:
+        try:
+            d = ast.literal_eval(str(raw))
+            return d.get('ind_name', '--')
+        except Exception:
+            return str(raw) if raw and raw != 'None' else '--'
+
+    def _get_stock_info(self, stock_code: str) -> dict:
+        code = self._strip_prefix(stock_code)
+        path = self._info_path(code)
+
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+
+        try:
+            symbol = self._to_xq_symbol(code)
+            df = ak.stock_individual_basic_info_xq(symbol=symbol)
+            info = {}
+            for _, row in df.iterrows():
+                info[row['item']] = row['value']
+            result = {
+                'stock_name': info.get('org_short_name_cn', code),
+                'industry': self._parse_industry(info.get('affiliate_industry', '--')),
+                'total_market_cap': '--',
+            }
+        except Exception:
+            result = {
+                'stock_name': code,
+                'industry': '--',
+                'total_market_cap': '--',
+            }
+
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(result, f, ensure_ascii=False, indent=2)
+        return result
 
     def _load_history(self, stock_code: str) -> List[dict]:
         path = self._history_path(stock_code)
@@ -88,6 +149,7 @@ class StockDataAPI:
         return cached
 
     def get_stock_by_code(self, stock_code: str) -> Optional[Dict[str, Any]]:
+        stock_info = self._get_stock_info(stock_code)
         historical_data = self._fetch_and_update(stock_code)
 
         if not historical_data:
@@ -132,7 +194,7 @@ class StockDataAPI:
 
         return {
             'stock_code': stock_code,
-            'stock_name': stock_code,
+            'stock_name': stock_info['stock_name'],
             'current_price': str(current_price),
             'change_percent': change_percent_str,
             'change_amount': change_amount_str,
@@ -144,4 +206,6 @@ class StockDataAPI:
             'amount': '--',
             'timestamp': timestamp,
             'historical_data': historical_data,
+            'industry': stock_info['industry'],
+            'total_market_cap': stock_info['total_market_cap'],
         }
