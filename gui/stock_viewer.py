@@ -45,7 +45,7 @@ class StockViewer:
         self.root.rowconfigure(0, weight=1)
         main_frame.columnconfigure(0, weight=1)
         main_frame.columnconfigure(1, weight=3)
-        main_frame.columnconfigure(2, weight=1)
+        main_frame.columnconfigure(2, weight=0, minsize=260)
         main_frame.rowconfigure(0, weight=1)
 
         left_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
@@ -306,6 +306,7 @@ class StockViewer:
         self.chat_display = tk.Text(
             chat_display_frame,
             wrap=tk.WORD,
+            width=25,
             state='disabled',
             font=('Arial', 11),
             bg=COLORS['chat_bg'],
