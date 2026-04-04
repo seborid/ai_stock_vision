@@ -1,16 +1,21 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 import matplotlib
+import threading
 from typing import Dict, Optional, Any
+from datetime import datetime, timedelta
 import os
 from gui.constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
 from gui.styles import setup_styles
 from gui.chart_manager import ChartManager
+from gui.market_chart_manager import MarketChartManager
 from api.quick_list import QuickListManager
 from api.stock_api import StockDataAPI
+from api.market_api import MarketDataAPI
 
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
+
 
 class StockViewer:
     def __init__(self, root: tk.Tk):
@@ -19,7 +24,12 @@ class StockViewer:
         self.root.geometry("1600x800")
         setup_styles()
         self.api = StockDataAPI()
+        self.market_api = MarketDataAPI()
         self.current_data: Optional[Dict[str, Any]] = None
+
+        # 市场总览懒加载标记
+        self._market_loaded = False
+        self._market_loading = False
 
         self.quick_list_file = os.path.join(
             os.path.dirname(__file__), 'data', 'quick_list.json'
@@ -48,6 +58,7 @@ class StockViewer:
         main_frame.columnconfigure(2, weight=0, minsize=260)
         main_frame.rowconfigure(0, weight=1)
 
+        # ── 左面板 ──────────────────────────────────────
         left_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         left_panel.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
 
@@ -63,12 +74,12 @@ class StockViewer:
             text="查询",
             command=self.search_stock
         )
-        search_btn.grid(row=2, column=0, sticky=(tk.W, tk.E))#先定义，在写位置
+        search_btn.grid(row=2, column=0, sticky=(tk.W, tk.E))
         self.code_entry.bind('<Return>', lambda e: self.search_stock())
 
         quick_list_frame = ttk.LabelFrame(left_panel, text="已保存股票", padding="10")
         quick_list_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
-        
+
         left_panel.rowconfigure(1, weight=1)
         list_scroll = ttk.Scrollbar(quick_list_frame)
         list_scroll.grid(row=0, column=1, sticky=(tk.N, tk.S))
@@ -93,15 +104,38 @@ class StockViewer:
         )
         delete_btn.grid(row=1, column=0, columnspan=2, pady=(5, 0), sticky=(tk.W, tk.E))
 
-        right_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
-        right_panel.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
-        right_panel.columnconfigure(0, weight=1)
+        # ── 中心面板 — Notebook 标签页 ──────────────────
+        center_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
+        center_panel.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
+        center_panel.columnconfigure(0, weight=1)
+        center_panel.rowconfigure(0, weight=1)
 
-        self.create_info_frame(right_panel)
-        self.create_detail_frame(right_panel)
-        self.create_chart_frame(right_panel)
+        self.notebook = ttk.Notebook(center_panel)
+        self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
 
+        # Tab 1: 个股行情
+        self.stock_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
+        self.notebook.add(self.stock_tab, text="  个股行情  ")
+        self.stock_tab.columnconfigure(0, weight=1)
+        self.stock_tab.rowconfigure(2, weight=1)
+
+        self.create_info_frame(self.stock_tab)
+        self.create_detail_frame(self.stock_tab)
+        self.create_chart_frame(self.stock_tab)
+
+        # Tab 2: 市场总览
+        self.market_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
+        self.notebook.add(self.market_tab, text="  市场总览  ")
+
+        # 懒加载：首次切换到市场总览时才加载数据
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+
+        # ── 右面板 — 聊天 ──────────────────────────────
         self.create_chat_panel(main_frame)
+
+    # ─────────────────────────────────────────────────────
+    # Tab 1: 个股行情（原有逻辑不变）
+    # ─────────────────────────────────────────────────────
 
     def create_info_frame(self, parent):
         info_frame = tk.Frame(parent, bg='white', relief='flat', bd=1)
@@ -201,7 +235,7 @@ class StockViewer:
             col = (i % 3) * 2
 
             ttk.Label(
-                detail_frame, 
+                detail_frame,
                 text=f"{label_text}:",
                 font=('Arial', 11)).grid(row=row, column=col, sticky=tk.W, padx=(0, 5))
             detail_label = ttk.Label(detail_frame, text="--", font=('Arial', 11))
@@ -273,6 +307,141 @@ class StockViewer:
 
         self.chart_manager = ChartManager(chart_frame)
         self.chart_manager.period_buttons = period_frame.children
+
+    # ─────────────────────────────────────────────────────
+    # Tab 2: 市场总览
+    # ─────────────────────────────────────────────────────
+
+    def _on_tab_changed(self, event):
+        """懒加载：首次切换到市场总览 Tab 时触发数据加载"""
+        current = self.notebook.index(self.notebook.select())
+        if current == 1 and not self._market_loaded and not self._market_loading:
+            self.create_market_overview()
+            self._load_market_data()
+
+    def create_market_overview(self):
+        """构建市场总览 Tab（工具栏 + 2×2 图表区域）"""
+        self.market_tab.columnconfigure(0, weight=1)
+        self.market_tab.rowconfigure(1, weight=1)
+
+        # ── 工具栏 ──────────────────────────────────────
+        toolbar = tk.Frame(self.market_tab, bg='white',
+                           highlightbackground='#dee2e6', highlightthickness=1)
+        toolbar.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5), padx=5)
+
+        toolbar_inner = tk.Frame(toolbar, bg='white')
+        toolbar_inner.pack(fill=tk.X, padx=15, pady=8)
+
+        tk.Label(toolbar_inner, text="日期:", font=('Arial', 11),
+                 bg='white', fg='#495057').pack(side=tk.LEFT, padx=(0, 5))
+
+        # 默认日期 = 最近交易日
+        d = datetime.now()
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        default_date = d.strftime('%Y%m%d')
+
+        self.market_date_entry = ttk.Entry(toolbar_inner, width=12)
+        self.market_date_entry.insert(0, default_date)
+        self.market_date_entry.pack(side=tk.LEFT, padx=(0, 10))
+
+        tk.Button(
+            toolbar_inner,
+            text="刷新市场数据",
+            font=('Arial', 10),
+            bg=COLORS['primary'], fg='white',
+            relief='flat', padx=12, pady=5,
+            cursor='hand2',
+            command=self._on_market_refresh
+        ).pack(side=tk.LEFT)
+
+        self.market_status_label = tk.Label(
+            toolbar_inner, text="", font=('Arial', 10),
+            bg='white', fg='#6c757d'
+        )
+        self.market_status_label.pack(side=tk.RIGHT)
+
+        # ── 图表区域 ────────────────────────────────────
+        chart_area = tk.Frame(self.market_tab, bg='white', relief='flat', bd=1)
+        chart_area.configure(highlightbackground='#dee2e6', highlightthickness=1)
+        chart_area.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=(0, 5))
+
+        self.market_chart_manager = MarketChartManager(chart_area)
+        self.market_chart_manager.show_loading()
+
+    def _on_market_refresh(self):
+        """手动刷新按钮回调"""
+        self._load_market_data()
+
+    def _load_market_data(self):
+        """在后台线程加载所有市场数据，然后回调主线程绘图"""
+        if self._market_loading:
+            return
+        self._market_loading = True
+
+        self.market_status_label.config(text="正在加载...")
+        if hasattr(self, 'market_chart_manager') and self.market_chart_manager:
+            self.market_chart_manager.show_loading()
+
+        date_str = self.market_date_entry.get().strip() if hasattr(self, 'market_date_entry') else None
+        month_str = date_str[:6] if date_str and len(date_str) >= 6 else None
+
+        def _worker():
+            sse_summary = None
+            szse_summary = None
+            sector = None
+            area = None
+
+            try:
+                sse_summary = self.market_api.get_sse_summary()
+            except Exception as e:
+                print(f"沪市总貌加载失败: {e}")
+
+            try:
+                szse_summary = self.market_api.get_szse_summary(date=date_str)
+            except Exception as e:
+                print(f"深市总貌加载失败: {e}")
+
+            try:
+                sector = self.market_api.get_szse_sector_summary(
+                    symbol="当年", date=month_str)
+            except Exception as e:
+                print(f"行业板块加载失败: {e}")
+
+            try:
+                area = self.market_api.get_szse_area_summary(date=month_str)
+            except Exception as e:
+                print(f"地区交易加载失败: {e}")
+
+            self.root.after(0, self._on_market_data_ready,
+                            sse_summary, szse_summary, sector, area)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_market_data_ready(self, sse_summary, szse_summary,
+                              sector, area):
+        """主线程回调：用获取到的数据更新图表"""
+        self._market_loading = False
+        self._market_loaded = True
+
+        if not any([sse_summary is not None, szse_summary is not None,
+                    sector is not None, area is not None]):
+            self.market_status_label.config(text="数据加载失败")
+            if hasattr(self, 'market_chart_manager') and self.market_chart_manager:
+                self.market_chart_manager.show_error()
+            return
+
+        if hasattr(self, 'market_chart_manager') and self.market_chart_manager:
+            dates = dict(self.market_api._data_dates)
+            self.market_chart_manager.refresh_all(
+                sse_summary, szse_summary, sector, area, dates)
+
+        now_str = datetime.now().strftime('%H:%M:%S')
+        self.market_status_label.config(text=f"更新于 {now_str}")
+
+    # ─────────────────────────────────────────────────────
+    # 聊天面板
+    # ─────────────────────────────────────────────────────
 
     def create_chat_panel(self, parent):
         chat_panel = tk.Frame(parent, bg=COLORS['chat_bg'],
@@ -397,6 +566,10 @@ class StockViewer:
     def _ask_question(self):
         self.chat_entry.focus_set()
 
+    # ─────────────────────────────────────────────────────
+    # 数据更新 & 交互
+    # ─────────────────────────────────────────────────────
+
     def update_display(self, data: Dict[str, Any]):
         self.current_data = data
         self.name_label.config(text=data.get('stock_name', '--'))
@@ -461,7 +634,7 @@ class StockViewer:
 
     def search_stock(self):
         stock_code = self.code_entry.get().strip()
-        print("查询股票信息:"+stock_code)
+        print("查询股票信息:" + stock_code)
         if not stock_code:
             messagebox.showwarning("提示", "请输入股票代码")
             return
@@ -473,9 +646,17 @@ class StockViewer:
 
     def load_default_data(self):
         codes = self.quick_list_manager.get_stock_codes()
-        if codes:
-            self.code_entry.insert(0, codes[0])
-            self.search_stock()
+        if not codes:
+            return
+        self.code_entry.insert(0, codes[0])
+        # 优先用缓存，无缓存才调 API
+        data = self.api.get_stock_from_cache(codes[0])
+        if data:
+            self.update_display(data)
+        else:
+            data = self.api.get_stock_by_code(codes[0])
+            if data:
+                self.update_display(data)
 
     def switch_chart_type(self, chart_type: str):
         self.chart_manager.switch_chart_type(chart_type)
@@ -517,6 +698,10 @@ class StockViewer:
         self.code_entry.insert(0, stock_code)
         self.search_stock()
 
+    # ─────────────────────────────────────────────────────
+    # 实时刷新定时器
+    # ─────────────────────────────────────────────────────
+
     def _start_realtime_timer(self):
         self._update_realtime()
 
@@ -527,12 +712,9 @@ class StockViewer:
                 df = self.api.fetch_all_realtime()
                 if not df.empty:
                     results = self.api.save_realtime_snapshot(df, codes)
-                    # 更新 quick_list 显示
                     if results:
                         self._update_quick_list_display(results)
-                        # 更新当前显示股票的价格和时间
                         self._update_current_display(results)
-                        # 若当前图表为 realtime 模式，刷新图表
                         if self.chart_manager.chart_type == 'realtime' and self.current_data:
                             stock_code = self.current_data.get('stock_code', '')
                             realtime_data = self.api.load_realtime_data(stock_code)
@@ -552,16 +734,13 @@ class StockViewer:
         if not info:
             return
 
-        from datetime import datetime
         price = info['price']
         change_percent = info['change_percent']
         change_amount = info['change_amount']
 
-        # 更新价格
         color = self.get_price_color(str(change_percent))
         self.price_label.config(text=str(price), fg=color)
 
-        # 更新涨跌幅 badge
         cp_str = f"+{change_percent}" if change_percent > 0 else f"{change_percent}"
         if change_percent > 0:
             badge_bg = COLORS['danger']
@@ -572,11 +751,9 @@ class StockViewer:
         self.change_badge.config(bg=badge_bg)
         self.change_label_badge.config(text=f"{cp_str}%", bg=badge_bg, fg='white')
 
-        # 更新涨跌额
         ca_str = f"+{change_amount}" if change_amount > 0 else f"{change_amount}"
         self.change_amount_label_modern.config(text=ca_str, fg=color)
 
-        # 更新时间戳
         now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         self.timestamp_label.config(text=f"实时更新: {now_str}")
 
@@ -596,6 +773,7 @@ class StockViewer:
                 display_text = f"{code} {info['name']} {arrow} {change}%"
                 self.quick_listbox.delete(i)
                 self.quick_listbox.insert(i, display_text)
+
 
 def main():
     root = tk.Tk()

@@ -72,13 +72,32 @@ class QuickListManager:
 
             self.listbox.insert(tk.END, display_text)
 
+    def init_display(self):
+        """启动时用缓存数据填充列表，不发网络请求"""
+        self.listbox.delete(0, tk.END)
+        for stock in self.stocks:
+            code = stock['code']
+            data = self.api.get_stock_from_cache(code)
+            if data:
+                change_percent = data.get('change_percent', '0')
+                if change_percent.startswith('+'):
+                    arrow = "↑"
+                elif change_percent.startswith('-'):
+                    arrow = "↓"
+                else:
+                    arrow = "→"
+                display_text = f"{stock['code']} {stock['name']} {arrow} {change_percent}%"
+            else:
+                display_text = f"{stock['code']} {stock['name']}"
+            self.listbox.insert(tk.END, display_text)
+
     def load(self):
         try:
             if os.path.exists(self.file_path):
                 with open(self.file_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     self.stocks = data.get('stocks', [])
-                    self.update_display()
+                    self.init_display()
         except Exception as e:
             print(f"加载快速查询列表失败: {e}")
             self.stocks = []

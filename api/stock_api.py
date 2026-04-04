@@ -159,36 +159,51 @@ class StockDataAPI:
             return None
 
         today = datetime.now().strftime('%Y%m%d')
-        start_date = (datetime.now() - timedelta(days=10)).strftime('%Y%m%d')
-        symbol = self._to_tx_symbol(stock_code)
+        last_date = historical_data[-1]['date'].replace('-', '')
 
-        try:
-            df = ak.stock_zh_a_hist_tx(symbol=symbol,
-                                       start_date=start_date, end_date=today,
-                                       adjust="qfq")
-        except Exception as e:
-            print(f"获取最新数据失败: {e}")
-            df = None
-
-        if df is not None and not df.empty:
-            last = df.iloc[-1]
-            prev_close = float(df.iloc[-2]['close']) if len(df) >= 2 else float(last['open'])
-            current_price = round(float(last['close']), 2)
-            open_price = round(float(last['open']), 2)
-            high_price = round(float(last['high']), 2)
-            low_price = round(float(last['low']), 2)
-            volume = self._format_volume(last['amount'])
-            timestamp = str(last['date'])[:10]
-        else:
+        # 历史数据已是最新（包含今天），直接用缓存，不再额外请求
+        if last_date >= today and len(historical_data) >= 2:
             last = historical_data[-1]
-            prev = historical_data[-2] if len(historical_data) >= 2 else last
-            prev_close = float(prev['close'])
+            prev = historical_data[-2]
             current_price = float(last['close'])
+            prev_close = float(prev['close'])
             open_price = float(last['open'])
             high_price = float(last['high'])
             low_price = float(last['low'])
             volume = last['volume']
             timestamp = last['date']
+        else:
+            # 缓存不是今天，才发请求获取最新数据
+            start_date = (datetime.now() - timedelta(days=10)).strftime('%Y%m%d')
+            symbol = self._to_tx_symbol(stock_code)
+
+            try:
+                df = ak.stock_zh_a_hist_tx(symbol=symbol,
+                                           start_date=start_date, end_date=today,
+                                           adjust="qfq")
+            except Exception as e:
+                print(f"获取最新数据失败: {e}")
+                df = None
+
+            if df is not None and not df.empty:
+                last = df.iloc[-1]
+                prev_close = float(df.iloc[-2]['close']) if len(df) >= 2 else float(last['open'])
+                current_price = round(float(last['close']), 2)
+                open_price = round(float(last['open']), 2)
+                high_price = round(float(last['high']), 2)
+                low_price = round(float(last['low']), 2)
+                volume = self._format_volume(last['amount'])
+                timestamp = str(last['date'])[:10]
+            else:
+                last = historical_data[-1]
+                prev = historical_data[-2] if len(historical_data) >= 2 else last
+                prev_close = float(prev['close'])
+                current_price = float(last['close'])
+                open_price = float(last['open'])
+                high_price = float(last['high'])
+                low_price = float(last['low'])
+                volume = last['volume']
+                timestamp = last['date']
 
         change_amount = round(current_price - prev_close, 2)
         change_percent = round(change_amount / prev_close * 100, 2) if prev_close else 0
@@ -211,6 +226,50 @@ class StockDataAPI:
             'historical_data': historical_data,
             'industry': stock_info['industry'],
             'total_market_cap': stock_info['total_market_cap'],
+        }
+
+    def get_stock_from_cache(self, stock_code: str) -> Optional[Dict[str, Any]]:
+        """仅从本地缓存读取股票数据，不发网络请求"""
+        code = self._strip_prefix(stock_code)
+
+        # 读取 info 缓存
+        info_path = self._info_path(code)
+        if not os.path.exists(info_path):
+            return None
+        with open(info_path, 'r', encoding='utf-8') as f:
+            stock_info = json.load(f)
+
+        # 读取 history 缓存
+        historical_data = self._load_history(code)
+        if not historical_data or len(historical_data) < 2:
+            return None
+
+        last = historical_data[-1]
+        prev = historical_data[-2]
+        current_price = float(last['close'])
+        prev_close = float(prev['close'])
+
+        change_amount = round(current_price - prev_close, 2)
+        change_percent = round(change_amount / prev_close * 100, 2) if prev_close else 0
+        change_percent_str = f"+{change_percent}" if change_percent >= 0 else f"{change_percent}"
+        change_amount_str = f"+{change_amount}" if change_amount >= 0 else f"{change_amount}"
+
+        return {
+            'stock_code': stock_code,
+            'stock_name': stock_info['stock_name'],
+            'current_price': str(current_price),
+            'change_percent': change_percent_str,
+            'change_amount': change_amount_str,
+            'open_price': last['open'],
+            'prev_close': str(prev_close),
+            'high_price': last['high'],
+            'low_price': last['low'],
+            'volume': last['volume'],
+            'amount': '--',
+            'timestamp': last['date'],
+            'historical_data': historical_data,
+            'industry': stock_info['industry'],
+            'total_market_cap': stock_info.get('total_market_cap', '--'),
         }
 
     def fetch_all_realtime(self):
