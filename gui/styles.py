@@ -1,6 +1,4 @@
 import tkinter.ttk as ttk
-from gui.constants import COLORS
-
 
 def setup_styles():
     style = ttk.Style()
@@ -11,7 +9,6 @@ def setup_styles():
     style.configure('Primary.TButton', font=('Arial', 11), foreground='#0061f2')
     style.map('Primary.TButton', background=[('active', '#e7f1ff')])
 
-    # Notebook Tab 样式
     style.configure('TNotebook', background='#f8f9fa', borderwidth=0)
     style.configure('TNotebook.Tab',
                     font=('Arial', 12, 'bold'),

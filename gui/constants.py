@@ -26,7 +26,6 @@ FONTS = {
     'small': ('Arial', 10, 'normal')
 }
 
-# 丰富配色方案
 MARKET_PALETTE = [
     '#4361ee', '#f72585', '#4cc9f0', '#f77f00',
     '#7209b7', '#06d6a0', '#ef476f', '#ffd166',
@@ -35,13 +34,13 @@ MARKET_PALETTE = [
 ]
 
 MARKET_CHART_COLORS = {
-    'board_main':    '#4361ee',   # 主板 — 靛蓝
-    'board_star':    '#f77f00',   # 科创板 — 橙
-    'board_b':       '#7209b7',   # 主板B — 紫
-    'board_cyb':     '#06d6a0',   # 创业板 — 青绿
-    'area_stock':    '#4361ee',   # 地区-股票 — 蓝
-    'area_fund':     '#f77f00',   # 地区-基金 — 橙
-    'area_bond':     '#06d6a0',   # 地区-债券 — 青绿
-    'grid':          '#e0e0e0',   # 网格线
-    'title':         '#212529',   # 标题
+    'board_main':    '#4361ee',   
+    'board_star':    '#f77f00',   
+    'board_b':       '#7209b7',   
+    'board_cyb':     '#06d6a0',   
+    'area_stock':    '#4361ee',   
+    'area_fund':     '#f77f00',   
+    'area_bond':     '#06d6a0',   
+    'grid':          '#e0e0e0',   
+    'title':         '#212529',   
 }

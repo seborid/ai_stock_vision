@@ -86,10 +86,10 @@ class StockViewer:
 
         self.quick_listbox = tk.Listbox(
             quick_list_frame,
-            width=20,
+            width=25,
             height=15,
             yscrollcommand=list_scroll.set,
-            font=('Arial', 11)
+            font=('Arial', 14)
         )
         self.quick_listbox.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         list_scroll.config(command=self.quick_listbox.yview)
@@ -582,10 +582,6 @@ class StockViewer:
 
     def _ask_question(self):
         self.chat_entry.focus_set()
-
-    # ─────────────────────────────────────────────────────
-    # 数据更新 & 交互
-    # ─────────────────────────────────────────────────────
 
     def update_display(self, data: Dict[str, Any]):
         self.current_data = data
