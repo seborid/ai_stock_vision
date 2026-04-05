@@ -5,7 +5,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.gridspec import GridSpec
-from src.ai_stock_vision.gui.constants import MARKET_PALETTE, MARKET_CHART_COLORS
+from .constants import MARKET_PALETTE, MARKET_CHART_COLORS
 
 
 class MarketChartManager:

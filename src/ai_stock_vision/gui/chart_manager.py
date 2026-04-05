@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Dict, List, Any, Optional
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from src.ai_stock_vision.gui.constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
+from .constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
 
 class ChartManager:
     def __init__(self, parent_frame: tk.Widget):

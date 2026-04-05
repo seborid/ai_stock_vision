@@ -12,7 +12,7 @@ class MarketDataAPI:
     """市场数据 API — 封装市场级 akshare 调用，按日期 JSON 缓存"""
 
     def __init__(self):
-        self.data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+        self.data_dir = os.path.join(os.path.expanduser('~'), '.ai_stock_vision', 'data')
         self._ensure_data_dir()
         self._cache: Dict[str, Any] = {}
         self._data_dates: Dict[str, str] = {}

@@ -1,6 +1,11 @@
 __pycache__
 *.pyc
+*.pyo
 .claude
 .vscode
 data
 *.json
+dist/
+build/
+*.egg-info/
+*.egg

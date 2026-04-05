@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 class StockDataAPI:
     def __init__(self):
-        self.data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+        self.data_dir = os.path.join(os.path.expanduser('~'), '.ai_stock_vision', 'data')
         self._ensure_data_dir()
 
     def _ensure_data_dir(self):

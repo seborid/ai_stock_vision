@@ -5,14 +5,14 @@ import threading
 from typing import Dict, Optional, Any
 from datetime import datetime, timedelta
 import os
-from src.ai_stock_vision.gui.constants import COLORS, COLOR_UP, COLOR_DOWN
-from src.ai_stock_vision.gui.styles import setup_styles
-from src.ai_stock_vision.gui.chart_manager import ChartManager
-from src.ai_stock_vision.gui.market_chart_manager import MarketChartManager
-from src.ai_stock_vision.api.quick_list import QuickListManager
-from src.ai_stock_vision.api.stock_api import StockDataAPI
-from src.ai_stock_vision.api.market_api import MarketDataAPI
-from src.ai_stock_vision.api.openclaw_client import OpenClawClient
+from .constants import COLORS, COLOR_UP, COLOR_DOWN
+from .styles import setup_styles
+from .chart_manager import ChartManager
+from .market_chart_manager import MarketChartManager
+from ..api.quick_list import QuickListManager
+from ..api.stock_api import StockDataAPI
+from ..api.market_api import MarketDataAPI
+from ..api.openclaw_client import OpenClawClient
 
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
@@ -33,9 +33,9 @@ class StockViewer:
         self._market_loaded = False
         self._market_loading = False
 
-        self.quick_list_file = os.path.join(
-            os.path.dirname(__file__), 'data', 'quick_list.json'
-        )
+        data_dir = os.path.join(os.path.expanduser('~'), '.ai_stock_vision')
+        os.makedirs(data_dir, exist_ok=True)
+        self.quick_list_file = os.path.join(data_dir, 'quick_list.json')
 
         self.create_widgets()
 
