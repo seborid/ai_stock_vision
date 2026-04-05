@@ -5,14 +5,14 @@ import threading
 from typing import Dict, Optional, Any
 from datetime import datetime, timedelta
 import os
-from gui.constants import COLORS, COLOR_UP, COLOR_DOWN
-from gui.styles import setup_styles
-from gui.chart_manager import ChartManager
-from gui.market_chart_manager import MarketChartManager
-from api.quick_list import QuickListManager
-from api.stock_api import StockDataAPI
-from api.market_api import MarketDataAPI
-from api.openclaw_client import OpenClawClient
+from src.ai_stock_vision.gui.constants import COLORS, COLOR_UP, COLOR_DOWN
+from src.ai_stock_vision.gui.styles import setup_styles
+from src.ai_stock_vision.gui.chart_manager import ChartManager
+from src.ai_stock_vision.gui.market_chart_manager import MarketChartManager
+from src.ai_stock_vision.api.quick_list import QuickListManager
+from src.ai_stock_vision.api.stock_api import StockDataAPI
+from src.ai_stock_vision.api.market_api import MarketDataAPI
+from src.ai_stock_vision.api.openclaw_client import OpenClawClient
 
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
