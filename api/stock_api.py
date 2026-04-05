@@ -21,9 +21,6 @@ class StockDataAPI:
     def _info_path(self, stock_code: str) -> str:
         return os.path.join(self.data_dir, f'info_{stock_code}.json')
 
-    def _now_path(self, stock_code: str) -> str:
-        return os.path.join(self.data_dir, f'now_{stock_code}.json')
-
     def _to_tx_symbol(self, stock_code: str) -> str:
         if stock_code.startswith(('sh', 'sz', 'bj')):
             return stock_code
@@ -272,84 +269,3 @@ class StockDataAPI:
             'total_market_cap': stock_info.get('total_market_cap', '--'),
         }
 
-    def fetch_all_realtime(self):
-        """调用 akshare 获取全市场 A 股实时行情，返回 DataFrame"""
-        import pandas as pd
-        try:
-            df = ak.stock_zh_a_spot_em()
-            return df
-        except Exception as e:
-            print(f"获取实时行情失败: {e}")
-            return pd.DataFrame()
-
-    def save_realtime_snapshot(self, df, stock_codes: List[str]) -> Dict[str, dict]:
-        """从全量 DataFrame 中提取指定股票的实时数据，追加写入 now_{code}.json"""
-        if df.empty:
-            return {}
-
-        today = datetime.now().strftime('%Y-%m-%d')
-        now_time = datetime.now().strftime('%H:%M:%S')
-        results = {}
-
-        for code in stock_codes:
-            stripped = self._strip_prefix(code)
-            row = df[df['代码'] == stripped]
-            if row.empty:
-                continue
-
-            r = row.iloc[0]
-            price = round(float(r.get('最新价', 0)), 2)
-            volume = int(float(r.get('成交量', 0)))
-            amount = float(r.get('成交额', 0))
-            avg_price = round(amount / volume, 2) if volume > 0 else price
-            name = str(r.get('名称', code))
-
-            path = self._now_path(stripped)
-
-            # 读取已有数据
-            if os.path.exists(path):
-                with open(path, 'r', encoding='utf-8') as f:
-                    existing = json.load(f)
-            else:
-                existing = None
-
-            # 日期不同则覆盖
-            if existing is None or existing.get('date') != today:
-                data = {
-                    'code': stripped,
-                    'name': name,
-                    'date': today,
-                    'points': []
-                }
-            else:
-                data = existing
-
-            # 追加当前时间点
-            data['points'].append({
-                'time': now_time,
-                'price': price,
-                'volume': volume,
-                'avg_price': avg_price,
-            })
-
-            with open(path, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-
-            results[code] = {
-                'code': stripped,
-                'name': name,
-                'price': price,
-                'change_percent': round(float(r.get('涨跌幅', 0)), 2),
-                'change_amount': round(float(r.get('涨跌额', 0)), 2),
-            }
-
-        return results
-
-    def load_realtime_data(self, stock_code: str) -> Optional[dict]:
-        """读取 now_{code}.json 实时数据"""
-        stripped = self._strip_prefix(stock_code)
-        path = self._now_path(stripped)
-        if not os.path.exists(path):
-            return None
-        with open(path, 'r', encoding='utf-8') as f:
-            return json.load(f)

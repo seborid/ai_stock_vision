@@ -5,13 +5,14 @@ import threading
 from typing import Dict, Optional, Any
 from datetime import datetime, timedelta
 import os
-from gui.constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
+from gui.constants import COLORS, COLOR_UP, COLOR_DOWN
 from gui.styles import setup_styles
 from gui.chart_manager import ChartManager
 from gui.market_chart_manager import MarketChartManager
 from api.quick_list import QuickListManager
 from api.stock_api import StockDataAPI
 from api.market_api import MarketDataAPI
+from api.openclaw_client import OpenClawClient
 
 matplotlib.rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
@@ -25,9 +26,10 @@ class StockViewer:
         setup_styles()
         self.api = StockDataAPI()
         self.market_api = MarketDataAPI()
+        self.openclaw = OpenClawClient()
+        self._chat_responding = False
         self.current_data: Optional[Dict[str, Any]] = None
 
-        # 市场总览懒加载标记
         self._market_loaded = False
         self._market_loading = False
 
@@ -45,7 +47,6 @@ class StockViewer:
         self.quick_list_manager.set_stock_selected_callback(self.on_quick_list_stock_selected)
         self.quick_list_manager.load()
         self.load_default_data()
-        self._start_realtime_timer()
 
     def create_widgets(self):
         self.root.configure(bg=COLORS['bg_secondary'])
@@ -53,12 +54,11 @@ class StockViewer:
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
-        main_frame.columnconfigure(0, weight=1)
+        main_frame.columnconfigure(0, weight=1,minsize=60)
         main_frame.columnconfigure(1, weight=3)
-        main_frame.columnconfigure(2, weight=0, minsize=260)
+        main_frame.columnconfigure(2, weight=0, minsize=320)
         main_frame.rowconfigure(0, weight=1)
 
-        # ── 左面板 ──────────────────────────────────────
         left_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         left_panel.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
 
@@ -104,7 +104,6 @@ class StockViewer:
         )
         delete_btn.grid(row=1, column=0, columnspan=2, pady=(5, 0), sticky=(tk.W, tk.E))
 
-        # ── 中心面板 — Notebook 标签页 ──────────────────
         center_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         center_panel.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
         center_panel.columnconfigure(0, weight=1)
@@ -113,7 +112,6 @@ class StockViewer:
         self.notebook = ttk.Notebook(center_panel)
         self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
 
-        # Tab 1: 个股行情
         self.stock_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
         self.notebook.add(self.stock_tab, text="  个股行情  ")
         self.stock_tab.columnconfigure(0, weight=1)
@@ -123,19 +121,12 @@ class StockViewer:
         self.create_detail_frame(self.stock_tab)
         self.create_chart_frame(self.stock_tab)
 
-        # Tab 2: 市场总览
         self.market_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
         self.notebook.add(self.market_tab, text="  市场总览  ")
 
-        # 懒加载：首次切换到市场总览时才加载数据
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
-        # ── 右面板 — 聊天 ──────────────────────────────
         self.create_chat_panel(main_frame)
-
-    # ─────────────────────────────────────────────────────
-    # Tab 1: 个股行情（原有逻辑不变）
-    # ─────────────────────────────────────────────────────
 
     def create_info_frame(self, parent):
         info_frame = tk.Frame(parent, bg='white', relief='flat', bd=1)
@@ -276,16 +267,6 @@ class StockViewer:
             relief='flat', padx=12, pady=6,
             cursor='hand2',
             command=lambda: self.switch_chart_type('line')
-        ).pack(side=tk.LEFT)
-
-        tk.Button(
-            chart_type_frame,
-            text="实时行情",
-            font=('Arial', 10),
-            bg='#e9ecef', fg='#495057',
-            relief='flat', padx=12, pady=6,
-            cursor='hand2',
-            command=lambda: self.switch_chart_type('realtime')
         ).pack(side=tk.LEFT)
 
         period_frame = tk.Frame(button_frame, bg='white')
@@ -439,10 +420,6 @@ class StockViewer:
         now_str = datetime.now().strftime('%H:%M:%S')
         self.market_status_label.config(text=f"更新于 {now_str}")
 
-    # ─────────────────────────────────────────────────────
-    # 聊天面板
-    # ─────────────────────────────────────────────────────
-
     def create_chat_panel(self, parent):
         chat_panel = tk.Frame(parent, bg=COLORS['chat_bg'],
                               highlightbackground=COLORS['chat_border'],
@@ -550,18 +527,58 @@ class StockViewer:
 
     def _send_message(self):
         text = self.chat_entry.get().strip()
-        if not text:
+        if not text or self._chat_responding:
             return
         self.chat_entry.delete(0, tk.END)
         self._append_message('user_msg', f'你: {text}')
-        self._append_message('ai_msg', 'AI: [等待接入 OpenClaw API...]')
+        self._stream_response(text)
 
     def _summarize_news(self):
+        if self._chat_responding:
+            return
         if not self.current_data:
             self._append_message('ai_msg', '请先查询一只股票，我再为你总结新闻。')
             return
         stock_name = self.current_data.get('stock_name', '')
-        self._append_message('ai_msg', f'正在为 {stock_name} 总结新闻... [功能开发中]')
+        stock_code = self.current_data.get('stock_code', '')
+        prompt = f"请总结以下股票的最新新闻：{stock_name}（{stock_code}）"
+        self._append_message('user_msg', f'总结新闻: {stock_name}')
+        self._stream_response(prompt)
+
+    def _stream_response(self, user_message: str):
+        """Send a message to OpenClaw and stream the AI response into chat_display."""
+        self._chat_responding = True
+
+        # Prepare AI line for streaming
+        self.chat_display.config(state='normal')
+        self.chat_display.insert(tk.END, 'AI: ', 'ai_msg')
+        self.chat_display.config(state='disabled')
+
+        def _worker():
+            try:
+                for chunk in self.openclaw.chat_stream(user_message):
+                    self.root.after(0, self._append_chunk, chunk)
+            except Exception as e:
+                self.root.after(0, self._append_chunk, f"\n[错误: {e}]")
+            finally:
+                self.root.after(0, self._finish_response)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _append_chunk(self, text: str):
+        """Append a streaming text chunk to the current AI response."""
+        self.chat_display.config(state='normal')
+        self.chat_display.insert(tk.END, text, 'ai_msg')
+        self.chat_display.config(state='disabled')
+        self.chat_display.see(tk.END)
+
+    def _finish_response(self):
+        """Called when streaming ends — add trailing newlines and reset flag."""
+        self.chat_display.config(state='normal')
+        self.chat_display.insert(tk.END, '\n\n', 'ai_msg')
+        self.chat_display.config(state='disabled')
+        self.chat_display.see(tk.END)
+        self._chat_responding = False
 
     def _ask_question(self):
         self.chat_entry.focus_set()
@@ -660,19 +677,7 @@ class StockViewer:
 
     def switch_chart_type(self, chart_type: str):
         self.chart_manager.switch_chart_type(chart_type)
-        if chart_type == 'realtime':
-            if self.current_data:
-                stock_code = self.current_data.get('stock_code', '')
-                realtime_data = self.api.load_realtime_data(stock_code)
-                if realtime_data:
-                    self.chart_manager.draw_realtime_chart(realtime_data)
-                else:
-                    self.chart_manager.ax.clear()
-                    self.chart_manager.ax.text(0.5, 0.5, '暂无实时数据，请等待数据采集',
-                                               ha='center', va='center',
-                                               transform=self.chart_manager.ax.transAxes)
-                    self.chart_manager.canvas.draw()
-        elif self.current_data and 'historical_data' in self.current_data:
+        if self.current_data and 'historical_data' in self.current_data:
             self.chart_manager.update_chart(self.current_data['historical_data'])
 
     def select_period(self, days: int, btn: tk.Button):
@@ -698,81 +703,6 @@ class StockViewer:
         self.code_entry.insert(0, stock_code)
         self.search_stock()
 
-    # ─────────────────────────────────────────────────────
-    # 实时刷新定时器
-    # ─────────────────────────────────────────────────────
-
-    def _start_realtime_timer(self):
-        self._update_realtime()
-
-    def _update_realtime(self):
-        codes = self.quick_list_manager.get_stock_codes()
-        if codes:
-            try:
-                df = self.api.fetch_all_realtime()
-                if not df.empty:
-                    results = self.api.save_realtime_snapshot(df, codes)
-                    if results:
-                        self._update_quick_list_display(results)
-                        self._update_current_display(results)
-                        if self.chart_manager.chart_type == 'realtime' and self.current_data:
-                            stock_code = self.current_data.get('stock_code', '')
-                            realtime_data = self.api.load_realtime_data(stock_code)
-                            if realtime_data:
-                                self.chart_manager.draw_realtime_chart(realtime_data)
-            except Exception as e:
-                print(f"实时数据更新失败: {e}")
-
-        self.root.after(60000, self._update_realtime)
-
-    def _update_current_display(self, results: dict):
-        """用实时数据更新当前展示股票的价格和时间标签"""
-        if not self.current_data:
-            return
-        stock_code = self.current_data.get('stock_code', '')
-        info = results.get(stock_code)
-        if not info:
-            return
-
-        price = info['price']
-        change_percent = info['change_percent']
-        change_amount = info['change_amount']
-
-        color = self.get_price_color(str(change_percent))
-        self.price_label.config(text=str(price), fg=color)
-
-        cp_str = f"+{change_percent}" if change_percent > 0 else f"{change_percent}"
-        if change_percent > 0:
-            badge_bg = COLORS['danger']
-        elif change_percent < 0:
-            badge_bg = COLORS['success']
-        else:
-            badge_bg = '#6c757d'
-        self.change_badge.config(bg=badge_bg)
-        self.change_label_badge.config(text=f"{cp_str}%", bg=badge_bg, fg='white')
-
-        ca_str = f"+{change_amount}" if change_amount > 0 else f"{change_amount}"
-        self.change_amount_label_modern.config(text=ca_str, fg=color)
-
-        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        self.timestamp_label.config(text=f"实时更新: {now_str}")
-
-    def _update_quick_list_display(self, results: dict):
-        """根据实时行情数据更新 quick_list 列表显示"""
-        for i, stock in enumerate(self.quick_list_manager.stocks):
-            code = stock['code']
-            info = results.get(code)
-            if info:
-                change = info['change_percent']
-                if change > 0:
-                    arrow = "↑"
-                elif change < 0:
-                    arrow = "↓"
-                else:
-                    arrow = "→"
-                display_text = f"{code} {info['name']} {arrow} {change}%"
-                self.quick_listbox.delete(i)
-                self.quick_listbox.insert(i, display_text)
 
 
 def main():
