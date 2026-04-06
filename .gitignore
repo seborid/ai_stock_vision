@@ -8,4 +8,4 @@ data
 dist/
 build/
 *.egg-info/
-*.egg
+*.egg 

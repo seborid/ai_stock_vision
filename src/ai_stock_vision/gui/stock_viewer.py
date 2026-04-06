@@ -19,7 +19,7 @@ class StockViewer:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("股票行情查看器")
-        self.root.geometry("1600x800")
+        self.root.geometry("1700x800")
         setup_styles()
         self.api = StockDataAPI()
 
@@ -63,6 +63,8 @@ class StockViewer:
         # 市场总览 Tab
         market_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
         self.notebook.add(market_tab, text="  市场总览  ")
+        market_tab.columnconfigure(0, weight=1)
+        market_tab.rowconfigure(0, weight=1)
         self._market_panel = MarketPanel(market_tab, self.root)
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)

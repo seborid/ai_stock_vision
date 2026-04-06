@@ -113,7 +113,7 @@ class MarketDataAPI:
             self._data_dates['szse_summary'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_summary(date=date)
+            df = ak.stock_szse_summary(date='20260406')
             if df is not None and not df.empty:
                 self._save_cache('szse_summary', date, df.to_dict(orient='records'))
                 self._data_dates['szse_summary'] = self._format_date_for_display(date)
@@ -139,7 +139,7 @@ class MarketDataAPI:
             self._data_dates['szse_sector'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_sector_summary(symbol=symbol, date=date)
+            df = ak.stock_szse_sector_summary(symbol=symbol, date="202603")
             if df is not None and not df.empty:
                 self._save_cache('szse_sector', cache_key, df.to_dict(orient='records'))
                 self._data_dates['szse_sector'] = self._format_date_for_display(date)
@@ -163,7 +163,7 @@ class MarketDataAPI:
             self._data_dates['szse_area'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_area_summary(date=date)
+            df = ak.stock_szse_area_summary(date='202603')
             if df is not None and not df.empty:
                 self._save_cache('szse_area', date, df.to_dict(orient='records'))
                 self._data_dates['szse_area'] = self._format_date_for_display(date)
