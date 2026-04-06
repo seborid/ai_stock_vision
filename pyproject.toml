@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-stock-vision"
-version = "1.0.1"
+version = "1.1.0"
 description = "AI 股票可视化桌面工具"
 readme = "README.md"
 license = {text = "MIT"}

@@ -1,5 +1,4 @@
 import tkinter as tk
-import numpy as np
 from typing import Optional
 import pandas as pd
 from matplotlib.figure import Figure
@@ -25,7 +24,7 @@ class MarketChartManager:
 
         self.axes = {
             'sse_table':  self.fig.add_subplot(gs[0, 0]),
-            'szse_bar':   self.fig.add_subplot(gs[0, 1]),
+            'xq_hot':     self.fig.add_subplot(gs[0, 1]),
             'area_bar':   self.fig.add_subplot(gs[1, 0]),
             'sector_pie': self.fig.add_subplot(gs[1, 1]),
         }
@@ -118,64 +117,43 @@ class MarketChartManager:
                      color=MARKET_CHART_COLORS['title'], pad=10)
         self.canvas.draw_idle()
 
-    # ── 2. 右上 — 深市总貌分组柱状图 ─────────────────────
-    def draw_szse_bar(self, df: Optional[pd.DataFrame], date_str: str = ''):
-        ax = self.axes['szse_bar']
+    # ── 2. 右上 — 雪球热度 Top10 水平柱状图 ──────────────────
+    def draw_xq_hot_follow(self, df: Optional[pd.DataFrame]):
+        ax = self.axes['xq_hot']
         ax.clear()
 
         if df is None or df.empty:
-            ax.text(0.5, 0.5, '暂无深市总貌数据', ha='center', va='center',
+            ax.text(0.5, 0.5, '暂无雪球热度数据', ha='center', va='center',
                     transform=ax.transAxes, fontsize=11, color='#adb5bd')
             self.canvas.draw_idle()
             return
 
-        target_types = ['股票', '主板A股', '创业板A股', '基金', 'ETF', 'LOF']
-        df_f = df[df['证券类别'].isin(target_types)].copy()
-        if df_f.empty:
-            ax.text(0.5, 0.5, '暂无数据', ha='center', va='center',
-                    transform=ax.transAxes, fontsize=11, color='#adb5bd')
-            self.canvas.draw_idle()
-            return
+        df_plot = df.copy()
+        df_plot['关注'] = pd.to_numeric(df_plot['关注'], errors='coerce').fillna(0)
+        df_plot = df_plot.sort_values(by='关注', ascending=True)
 
-        # 转为亿元
-        def to_yi(series):
-            return pd.to_numeric(series, errors='coerce').fillna(0) / 1e8
+        labels = df_plot['股票简称'].tolist()
+        follows = df_plot['关注'].tolist()
+        prices = df_plot['最新价'].tolist()
 
-        total_mv = to_yi(df_f['总市值']).tolist()
-        circ_mv = to_yi(df_f['流通市值']).tolist()
-        labels = df_f['证券类别'].tolist()
+        colors = [MARKET_PALETTE[i % len(MARKET_PALETTE)] for i in range(len(labels))]
 
-        x = np.arange(len(labels))
-        w = 0.35
+        bars = ax.barh(labels, follows, color=colors, height=0.65,
+                       edgecolor='white', linewidth=0.5, zorder=3)
 
-        c_total = MARKET_PALETTE[0]   # 靛蓝
-        c_circ = MARKET_PALETTE[2]    # 青蓝
+        mx = max(follows) if follows else 1
+        for bar, val, price in zip(bars, follows, prices):
+            wan = val / 1e4
+            ax.text(bar.get_width() + mx * 0.02,
+                    bar.get_y() + bar.get_height() / 2,
+                    f'{wan:.1f}万  ¥{price}',
+                    va='center', fontsize=8, color='#495057', fontweight='bold')
 
-        bars1 = ax.bar(x - w / 2, total_mv, w, label='总市值',
-                       color=c_total, edgecolor='white', linewidth=0.5, zorder=3)
-        bars2 = ax.bar(x + w / 2, circ_mv, w, label='流通市值',
-                       color=c_circ, edgecolor='white', linewidth=0.5, zorder=3)
-
-        # 数值标注
-        for bar in bars1:
-            h = bar.get_height()
-            if h > 0:
-                ax.text(bar.get_x() + bar.get_width() / 2, h,
-                        f'{h:,.0f}', ha='center', va='bottom', fontsize=7,
-                        color=c_total, fontweight='bold')
-        for bar in bars2:
-            h = bar.get_height()
-            if h > 0:
-                ax.text(bar.get_x() + bar.get_width() / 2, h,
-                        f'{h:,.0f}', ha='center', va='bottom', fontsize=7,
-                        color=c_circ, fontweight='bold')
-
-        ax.set_xticks(x)
-        ax.set_xticklabels(labels, fontsize=9)
-        title_suffix = f' ({date_str})' if date_str else ''
-        self._style_ax(ax, f'深市总貌  总市值 vs 流通市值 (亿元){title_suffix}')
-        ax.legend(fontsize=8, loc='upper right', framealpha=0.9)
-        ax.grid(axis='y', alpha=0.25, color=MARKET_CHART_COLORS['grid'], zorder=0)
+        self._style_ax(ax, '雪球热度 Top10')
+        ax.set_xlim(0, mx * 1.35 if mx > 0 else 1)
+        ax.tick_params(axis='y', labelsize=9)
+        ax.tick_params(axis='x', labelsize=8)
+        ax.grid(axis='x', alpha=0.2, color=MARKET_CHART_COLORS['grid'], zorder=0)
         self.canvas.draw_idle()
 
     # ── 3. 右下 — 行业板块饼图 ─────────────────────────
@@ -240,7 +218,7 @@ class MarketChartManager:
                      color=MARKET_CHART_COLORS['title'], pad=10)
         self.canvas.draw_idle()
 
-    # ── 4. 左下 — 地区交易 Top10 水平柱状图 ─────────────
+    # ── 4. 左下 — 地区交易 Top10 竖状柱状图 ─────────────
     def draw_area_bar(self, df: Optional[pd.DataFrame], date_str: str = ''):
         ax = self.axes['area_bar']
         ax.clear()
@@ -260,36 +238,33 @@ class MarketChartManager:
             return
 
         df_plot[col_stock] = pd.to_numeric(df_plot[col_stock], errors='coerce').fillna(0)
-        df_plot = df_plot.sort_values(by=col_stock, ascending=True)
+        df_plot = df_plot.sort_values(by=col_stock, ascending=False)
 
         areas = df_plot['地区'].tolist()
         values = (df_plot[col_stock] / 1e8).tolist()  # 转为亿元
 
         colors = [MARKET_PALETTE[i % len(MARKET_PALETTE)] for i in range(len(areas))]
 
-        bars = ax.barh(areas, values, color=colors, height=0.65,
-                       edgecolor='white', linewidth=0.5, zorder=3)
+        bars = ax.bar(areas, values, color=colors, width=0.65,
+                      edgecolor='white', linewidth=0.5, zorder=3)
 
-        # 柱尾标注金额
-        mx = max(values) if values else 1
+        # 柱顶标注金额
         for bar, val in zip(bars, values):
-            ax.text(bar.get_width() + mx * 0.02,
-                    bar.get_y() + bar.get_height() / 2,
-                    f'{val:,.0f}', va='center', fontsize=8,
+            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
+                    f'{val:,.0f}', ha='center', va='bottom', fontsize=7,
                     color='#495057', fontweight='bold')
 
         title_suffix = f' ({date_str})' if date_str else ''
         self._style_ax(ax, f'地区交易 Top10 (亿元){title_suffix}')
-        ax.set_xlim(0, mx * 1.25 if mx > 0 else 1)
-        ax.tick_params(axis='y', labelsize=9)
-        ax.tick_params(axis='x', labelsize=8)
-        ax.grid(axis='x', alpha=0.2, color=MARKET_CHART_COLORS['grid'], zorder=0)
+        ax.tick_params(axis='x', labelsize=9, rotation=30)
+        ax.tick_params(axis='y', labelsize=8)
+        ax.grid(axis='y', alpha=0.2, color=MARKET_CHART_COLORS['grid'], zorder=0)
         self.canvas.draw_idle()
 
     # ── 一键刷新 ─────────────────────────────────────────
-    def refresh_all(self, sse_summary, szse_summary, sector_df, area_df, dates=None):
+    def refresh_all(self, sse_summary, hot_follow_df, sector_df, area_df, dates=None):
         dates = dates or {}
         self.draw_sse_table(sse_summary, dates.get('sse_summary', ''))
-        self.draw_szse_bar(szse_summary, dates.get('szse_summary', ''))
+        self.draw_xq_hot_follow(hot_follow_df)
         self.draw_sector_pie(sector_df, dates.get('szse_sector', ''))
         self.draw_area_bar(area_df, dates.get('szse_area', ''))

@@ -108,7 +108,7 @@ class MarketPanel:
         month_str = date_str[:6] if date_str and len(date_str) >= 6 else None
 
         def _worker():
-            sse_summary = szse_summary = sector = area = None
+            sse_summary = hot_follow = sector = area = None
 
             try:
                 sse_summary = self._market_api.get_sse_summary()
@@ -116,31 +116,33 @@ class MarketPanel:
                 print(f"沪市总貌加载失败: {e}")
 
             try:
-                szse_summary = self._market_api.get_szse_summary(date=date_str)
+                hot_follow = self._market_api.get_xq_hot_follow()
             except Exception as e:
-                print(f"深市总貌加载失败: {e}")
+                print(f"雪球热度加载失败: {e}")
 
             try:
+                last_month = self._market_api._last_month_str()
                 sector = self._market_api.get_szse_sector_summary(
-                    symbol="当年", date=month_str)
+                    symbol="当年", date=last_month)
             except Exception as e:
                 print(f"行业板块加载失败: {e}")
 
             try:
-                area = self._market_api.get_szse_area_summary(date=month_str)
+                last_month = self._market_api._last_month_str()
+                area = self._market_api.get_szse_area_summary(date=last_month)
             except Exception as e:
                 print(f"地区交易加载失败: {e}")
 
             self._root.after(0, self._on_market_data_ready,
-                            sse_summary, szse_summary, sector, area)
+                            sse_summary, hot_follow, sector, area)
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _on_market_data_ready(self, sse_summary, szse_summary, sector, area):
+    def _on_market_data_ready(self, sse_summary, hot_follow, sector, area):
         self._market_loading = False
         self._market_loaded = True
 
-        if not any([sse_summary is not None, szse_summary is not None,
+        if not any([sse_summary is not None, hot_follow is not None,
                     sector is not None, area is not None]):
             if self._market_status_label:
                 self._market_status_label.config(text="数据加载失败")
@@ -151,7 +153,7 @@ class MarketPanel:
         if self._market_chart_manager:
             dates = dict(self._market_api._data_dates)
             self._market_chart_manager.refresh_all(
-                sse_summary, szse_summary, sector, area, dates)
+                sse_summary, hot_follow, sector, area, dates)
 
         now_str = datetime.now().strftime('%H:%M:%S')
         if self._market_status_label:

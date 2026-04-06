@@ -54,6 +54,13 @@ class MarketDataAPI:
     def _current_month_str() -> str:
         return datetime.now().strftime('%Y%m')
 
+    @staticmethod
+    def _last_month_str() -> str:
+        now = datetime.now()
+        first_day = now.replace(day=1)
+        last_month = first_day - timedelta(days=1)
+        return last_month.strftime('%Y%m')
+
     def _get_latest_cached(self, prefix: str):
         """查找指定前缀的最新缓存文件，返回 (data, cache_suffix) 或 None"""
         pattern = os.path.join(self.data_dir, f'{prefix}_*.json')
@@ -104,27 +111,24 @@ class MarketDataAPI:
             return pd.DataFrame(data)
         return None
 
-    # ── 2. 深市总貌 ───────────────────────────────────────
-    def get_szse_summary(self, date: Optional[str] = None) -> Optional[pd.DataFrame]:
-        if date is None:
-            date = self._latest_trading_date()
-        cached = self._load_cache('szse_summary', date)
+    # ── 2. 雪球热度排行榜 ─────────────────────────────────
+    def get_xq_hot_follow(self) -> Optional[pd.DataFrame]:
+        date_key = datetime.now().strftime('%Y%m%d')
+        cached = self._load_cache('xq_hot_follow', date_key)
         if cached:
-            self._data_dates['szse_summary'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_summary(date='20260406')
+            df = ak.stock_hot_follow_xq(symbol="最热门")
             if df is not None and not df.empty:
-                self._save_cache('szse_summary', date, df.to_dict(orient='records'))
-                self._data_dates['szse_summary'] = self._format_date_for_display(date)
+                df = df.head(10)
+                self._save_cache('xq_hot_follow', date_key, df.to_dict(orient='records'))
                 return df
         except Exception as e:
-            print(f"获取深市总貌失败: {e}")
-        latest = self._get_latest_cached('szse_summary')
+            print(f"获取雪球热度排行失败: {e}")
+        latest = self._get_latest_cached('xq_hot_follow')
         if latest:
-            data, suffix = latest
-            self._data_dates['szse_summary'] = self._format_date_for_display(suffix) + '(缓存)'
-            print(f"使用历史缓存: szse_summary ({suffix})")
+            data, _ = latest
+            print("使用历史缓存: xq_hot_follow")
             return pd.DataFrame(data)
         return None
 
@@ -139,7 +143,7 @@ class MarketDataAPI:
             self._data_dates['szse_sector'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_sector_summary(symbol=symbol, date="202603")
+            df = ak.stock_szse_sector_summary(symbol=symbol, date=date)
             if df is not None and not df.empty:
                 self._save_cache('szse_sector', cache_key, df.to_dict(orient='records'))
                 self._data_dates['szse_sector'] = self._format_date_for_display(date)
@@ -163,7 +167,7 @@ class MarketDataAPI:
             self._data_dates['szse_area'] = self._format_date_for_display(date)
             return pd.DataFrame(cached)
         try:
-            df = ak.stock_szse_area_summary(date='202603')
+            df = ak.stock_szse_area_summary(date=date)
             if df is not None and not df.empty:
                 self._save_cache('szse_area', date, df.to_dict(orient='records'))
                 self._data_dates['szse_area'] = self._format_date_for_display(date)

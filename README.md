@@ -4,8 +4,8 @@ AI 股票可视化桌面工具，基于 Tkinter + Matplotlib，集成 OpenClaw A
 
 ## 功能
 
-- 个股行情查询（实时价格、涨跌幅、K线图/走势线图）
-- 市场总览（沪市总貌、深市总貌、行业板块、地区交易）
+- 个股行情查询
+- 市场总览
 - 自选股监控列表
 - AI 新闻总结与智能问答（OpenClaw）
 
@@ -21,12 +21,6 @@ pip install ai-stock-vision
 
 ```bash
 ai-stock-vision
-```
-
-或使用 Python 模块方式：
-
-```bash
-python -m ai_stock_vision
 ```
 
 ## 依赖
