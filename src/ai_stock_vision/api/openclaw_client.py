@@ -3,7 +3,7 @@ import httpx
 from openai import OpenAI
 import os
 
-GATEWAY_URL = "https://frp-net.com:37886/v1"
+GATEWAY_URL = os.getenv('OPENCLAW_URL')
 GATEWAY_TOKEN = str(os.getenv("OPENCLAW_TOKEN"))
 DEFAULT_MODEL = "openclaw/default"
 
@@ -11,7 +11,7 @@ DEFAULT_MODEL = "openclaw/default"
 class OpenClawClient:
     def __init__(self, gateway_url=GATEWAY_URL, gateway_token=GATEWAY_TOKEN,
                  model=DEFAULT_MODEL):
-        http_client = httpx.Client(verify=False)  # Disable SSL verification for self-signed certs
+        http_client = httpx.Client(verify=False)
         self.client = OpenAI(api_key=gateway_token, base_url=gateway_url, http_client=http_client)
         self.model = model
         self.session_id = "gui-chat-session"

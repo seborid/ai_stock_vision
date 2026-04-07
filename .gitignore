@@ -9,3 +9,6 @@ dist/
 build/
 *.egg-info/
 *.egg 
+
+/.vscode
+/binary_release
