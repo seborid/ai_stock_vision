@@ -1,9 +1,10 @@
 import time
 import httpx
 from openai import OpenAI
+import os
 
 GATEWAY_URL = "https://frp-net.com:37886/v1"
-GATEWAY_TOKEN = "seborid"
+GATEWAY_TOKEN = str(os.getenv("OPENCLAW_TOKEN"))
 DEFAULT_MODEL = "openclaw/default"
 
 

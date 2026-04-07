@@ -1,7 +1,7 @@
 import tkinter as tk
 import matplotlib.dates as mdates
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from .constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
@@ -12,10 +12,6 @@ class ChartManager:
         self.chart_type = 'candlestick'
         self.current_period = 0
         self.period_buttons = {}
-
-        self.chart_data: Optional[Dict] = None
-        self.tooltip_annotation = None
-
         self.fig = Figure(figsize=(8, 4), dpi=100)
         self.ax = self.fig.add_subplot(111)
 
@@ -27,7 +23,6 @@ class ChartManager:
         self.canvas = FigureCanvasTkAgg(self.fig, master=parent_frame)
         self.canvas.draw()
         self.canvas.get_tk_widget().grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        self.canvas.mpl_connect('motion_notify_event', self._on_chart_hover)
 
     def switch_chart_type(self, chart_type: str):
         self.chart_type = chart_type
@@ -43,7 +38,6 @@ class ChartManager:
         if self.current_period > 0 and len(historical_data) > self.current_period:
             historical_data = historical_data[-self.current_period:]
         self.ax.clear()
-        self.tooltip_annotation = None
         if not historical_data:
             self.ax.text(0.5, 0.5, '暂无历史数据',
                         ha='center', va='center', transform=self.ax.transAxes)
@@ -122,7 +116,6 @@ class ChartManager:
     def draw_line_chart(self, historical_data: List[Dict[str, Any]]):
         dates = []
         closes = []
-        volumes = []
 
         for item in historical_data:
             try:
@@ -130,7 +123,6 @@ class ChartManager:
                 date_obj = datetime.strptime(date_str, '%Y-%m-%d')
                 dates.append(date_obj)
                 closes.append(float(item.get('close', 0)))
-                volumes.append(item.get('volume', ''))
             except (ValueError, AttributeError) as e:
                 print(f"解析数据出错: {e}")
                 continue
@@ -138,12 +130,6 @@ class ChartManager:
         if not dates:
             return
 
-        self.chart_data = {
-            'dates': dates,
-            'prices': closes,
-            'volumes': volumes
-        }
-
         self.ax.xaxis.set_major_formatter(mdates.AutoDateFormatter(mdates.AutoDateLocator()))
         self.ax.xaxis.set_major_locator(mdates.AutoDateLocator())
         self.ax.plot(dates, closes, color=COLOR_UP, linewidth=2, marker='o', markersize=4)
@@ -158,59 +144,4 @@ class ChartManager:
         self.ax.spines['left'].set_color('#dee2e6')
         self.ax.spines['bottom'].set_color('#dee2e6')
 
-        self.fig.autofmt_xdate()
-
-    def _on_chart_hover(self, event):
-        if event.inaxes != self.ax or self.chart_data is None:
-            return
-        if self.chart_type != 'line':
-            return
-
-        if not self.chart_data.get('dates'):
-            return
-
-        mouse_date = mdates.num2date(event.xdata)
-
-        dates = self.chart_data['dates']
-        closest_idx = min(range(len(dates)),
-                         key=lambda i: abs((dates[i] - mouse_date).total_seconds()))
-        closest_date = dates[closest_idx]
-        closest_price = self.chart_data['prices'][closest_idx]
-        closest_volume = self.chart_data.get('volumes', [None])[closest_idx]
-        self.ax.clear()
-        self._draw_line_chart_from_data(self.chart_data)
-        self.ax.axhline(y=closest_price, color='#0061f2', linestyle='--', alpha=0.5, linewidth=1)
-        self.ax.axvline(x=mdates.date2num(closest_date), color='#0061f2', linestyle='--', alpha=0.5, linewidth=1)
-
-        date_str = closest_date.strftime('%Y-%m-%d')
-        price_str = f'{closest_price:.2f}'
-        volume_str = f'成交量: {closest_volume}' if closest_volume else ''
-        tooltip_text = f'{date_str}\n价格: {price_str}\n{volume_str}'.strip()
-        bbox_props = dict(boxstyle='round,pad=0.5', fc='yellow', alpha=0.8)
-        self.ax.annotate(
-            tooltip_text,
-            xy=(event.xdata, event.ydata),
-            xytext=(10, 10),
-            textcoords='offset points',
-            bbox=bbox_props,
-            fontsize=9,
-            arrowprops=dict(arrowstyle='->', connectionstyle='arc3,rad=0')
-        )
-        self.canvas.draw()
-
-    def _draw_line_chart_from_data(self, chart_data):
-        dates = chart_data['dates']
-        closes = chart_data['prices']
-        self.ax.xaxis.set_major_formatter(mdates.AutoDateFormatter(mdates.AutoDateLocator()))
-        self.ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-        self.ax.plot(dates, closes, color=COLOR_UP, linewidth=2, marker='o', markersize=4)
-        self.ax.fill_between(dates, closes, alpha=0.1, color=COLOR_UP)
-        self.ax.set_title('价格走势图')
-        self.ax.set_xlabel('日期')
-        self.ax.set_ylabel('收盘价')
-        self.ax.grid(True, alpha=0.3, color='#dee2e6', linestyle='-')
-        self.ax.spines['top'].set_visible(False)
-        self.ax.spines['right'].set_visible(False)
-        self.ax.spines['left'].set_color('#dee2e6')
-        self.ax.spines['bottom'].set_color('#dee2e6')
         self.fig.autofmt_xdate()

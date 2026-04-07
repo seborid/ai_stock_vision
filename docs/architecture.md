@@ -5,7 +5,7 @@
 ---
 
 ## 1. 整体架构图
-
+![整体架构图](./1.png)
 ```mermaid
 graph TB
     subgraph Entry["入口"]
@@ -75,7 +75,7 @@ graph TB
 ---
 
 ## 2. 数据流程图
-
+![数据流图](./2.png)
 ```mermaid
 flowchart TD
     subgraph 用户操作
@@ -150,7 +150,7 @@ flowchart TD
 ---
 
 ## 3. 类关系图
-
+![类关系图](./3.png)
 ```mermaid
 classDiagram
     class StockViewer {
@@ -297,7 +297,7 @@ classDiagram
 ---
 
 ## 4. 主界面布局图
-
+![主界面布局图](./4.png)
 ```mermaid
 graph LR
     subgraph MainWindow["主窗口 (tk.Tk)"]
@@ -338,7 +338,7 @@ graph LR
 ---
 
 ## 5. 缓存策略流程图
-
+![缓存策略流程图](./5.png)
 ```mermaid
 flowchart TD
     A["请求数据"] --> B{"内存缓存?"}
