@@ -16,7 +16,6 @@ class OpenClawClient:
         self.session_id = "gui-chat-session"
 
     def chat_stream(self, user_message: str):
-        """Yield text chunks from the streaming API response."""
         stream = self.client.chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": user_message}],
@@ -28,5 +27,4 @@ class OpenClawClient:
                 yield chunk.choices[0].delta.content
 
     def clear_session(self):
-        """Reset session ID to clear conversation history."""
         self.session_id = f"gui-chat-{int(time.time())}"

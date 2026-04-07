@@ -26,8 +26,6 @@ class StockViewer:
         self._build_layout()
         self._load_default_data()
 
-    # ── 布局 ─────────────────────────────────────────────
-
     def _build_layout(self):
         self.root.configure(bg=COLORS['bg_secondary'])
         main_frame = tk.Frame(self.root, bg=COLORS['bg_secondary'], padx=5, pady=5)
@@ -39,19 +37,15 @@ class StockViewer:
         main_frame.columnconfigure(2, weight=0, minsize=320)
         main_frame.rowconfigure(0, weight=1)
 
-        # 左侧面板
         self._sidebar = SidebarPanel(main_frame, on_stock_searched=self._on_stock_searched)
 
-        # 中间区域
         center_panel = tk.Frame(main_frame, bg=COLORS['bg_secondary'])
         center_panel.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
         center_panel.columnconfigure(0, weight=1)
         center_panel.rowconfigure(0, weight=1)
-
         self.notebook = ttk.Notebook(center_panel)
         self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
 
-        # 个股行情 Tab
         stock_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
         self.notebook.add(stock_tab, text="  个股行情  ")
         stock_tab.columnconfigure(0, weight=1)
@@ -60,7 +54,6 @@ class StockViewer:
         self._info_panel = StockInfoPanel(stock_tab, on_add_to_quick_list=self._on_add_to_quick_list)
         self._chart_panel = ChartPanel(stock_tab)
 
-        # 市场总览 Tab
         market_tab = tk.Frame(self.notebook, bg=COLORS['bg_secondary'])
         self.notebook.add(market_tab, text="  市场总览  ")
         market_tab.columnconfigure(0, weight=1)
@@ -68,11 +61,7 @@ class StockViewer:
         self._market_panel = MarketPanel(market_tab, self.root)
 
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
-
-        # 右侧聊天
         self._chat_panel = ChatPanel(main_frame, self.root, get_current_data=self._get_current_data)
-
-    # ── 跨面板通信 ───────────────────────────────────────
 
     def _on_stock_searched(self, code: str):
         data = self.api.get_stock_by_code(code)

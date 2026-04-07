@@ -8,7 +8,7 @@ from .constants import MARKET_PALETTE, MARKET_CHART_COLORS
 
 
 class MarketChartManager:
-    """管理市场总览页面的 4 个 matplotlib 图表（2×2 十字布局）"""
+    """管理市场总览页面的 4 个图表"""
 
     def __init__(self, parent_frame: tk.Widget):
         self.parent_frame = parent_frame
@@ -33,7 +33,6 @@ class MarketChartManager:
         self.canvas.draw()
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
-    # ── 公共样式工具 ─────────────────────────────────────
     @staticmethod
     def _style_ax(ax, title: str):
         ax.set_facecolor('#fafbfc')
@@ -64,7 +63,7 @@ class MarketChartManager:
             ax.set_yticks([])
         self.canvas.draw()
 
-    # ── 1. 左上 — 沪市总貌数据表格 ──────────────────────
+    # ── 1. 左上 — 沪市总貌数据表格 
     def draw_sse_table(self, df: Optional[pd.DataFrame], date_str: str = ''):
         ax = self.axes['sse_table']
         ax.clear()
@@ -76,7 +75,6 @@ class MarketChartManager:
             self.canvas.draw_idle()
             return
 
-        # 过滤掉"报告时间"行
         df_f = df[~df['项目'].str.contains('报告时间', na=False)].copy()
         if df_f.empty:
             ax.text(0.5, 0.5, '暂无数据', ha='center', va='center',
@@ -84,7 +82,6 @@ class MarketChartManager:
             self.canvas.draw_idle()
             return
 
-        # 构建表格数据
         col_labels = df_f.columns.tolist()
         cell_text = []
         for _, row in df_f.iterrows():
@@ -100,13 +97,11 @@ class MarketChartManager:
         table.set_fontsize(9)
         table.scale(1.0, 1.3)
 
-        # 表头样式：蓝色背景白字
         for j in range(len(col_labels)):
             cell = table[0, j]
             cell.set_facecolor('#4361ee')
             cell.set_text_props(color='white', fontweight='bold')
 
-        # 交替行底色
         for i in range(1, len(cell_text) + 1):
             for j in range(len(col_labels)):
                 cell = table[i, j]
@@ -179,7 +174,6 @@ class MarketChartManager:
         df_plot = df_plot.dropna(subset=[col_pct])
         df_plot = df_plot.sort_values(by=col_pct, ascending=False)
 
-        # 前 7 详细，其余合并为"其他"
         top_n = 7
         if len(df_plot) > top_n:
             top_df = df_plot.head(top_n)
@@ -261,7 +255,6 @@ class MarketChartManager:
         ax.grid(axis='y', alpha=0.2, color=MARKET_CHART_COLORS['grid'], zorder=0)
         self.canvas.draw_idle()
 
-    # ── 一键刷新 ─────────────────────────────────────────
     def refresh_all(self, sse_summary, hot_follow_df, sector_df, area_df, dates=None):
         dates = dates or {}
         self.draw_sse_table(sse_summary, dates.get('sse_summary', ''))

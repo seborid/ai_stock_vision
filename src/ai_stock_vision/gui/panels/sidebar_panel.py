@@ -9,16 +9,13 @@ from ...api.stock_api import StockDataAPI
 
 
 class SidebarPanel:
-    """左侧面板 — 搜索 + 快速列表"""
-
+    """左侧面板"""
     def __init__(self, parent: tk.Widget,
                  on_stock_searched: Callable[[str], None]):
         self._on_stock_searched = on_stock_searched
         self._api = StockDataAPI()
         self._build_ui(parent)
         self._init_quick_list()
-
-    # ── UI 构建 ─────────────────────────────────────────
 
     def _build_ui(self, parent: tk.Widget):
         left_panel = tk.Frame(parent, bg=COLORS['bg_secondary'])
@@ -78,8 +75,6 @@ class SidebarPanel:
             self._on_quick_list_stock_selected)
         self._quick_list_manager.load()
 
-    # ── 公共方法 ─────────────────────────────────────────
-
     def set_code_entry(self, code: str):
         self._code_entry.delete(0, tk.END)
         self._code_entry.insert(0, code)
@@ -92,8 +87,6 @@ class SidebarPanel:
 
     def get_api(self) -> StockDataAPI:
         return self._api
-
-    # ── 内部方法 ─────────────────────────────────────────
 
     def _search_stock(self):
         stock_code = self._code_entry.get().strip()

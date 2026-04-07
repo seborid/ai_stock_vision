@@ -73,7 +73,7 @@ class QuickListManager:
             self.listbox.insert(tk.END, display_text)
 
     def init_display(self):
-        """启动时用缓存数据填充列表，不发网络请求"""
+        """启动时用缓存数据填充列表"""
         self.listbox.delete(0, tk.END)
         for stock in self.stocks:
             code = stock['code']

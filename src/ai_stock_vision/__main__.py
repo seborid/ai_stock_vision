@@ -1,3 +1,6 @@
+import matplotlib
+matplotlib.use('TkAgg')
+
 import tkinter as tk
 from .gui.stock_viewer import StockViewer
 

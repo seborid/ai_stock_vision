@@ -10,7 +10,7 @@ from ...api.market_api import MarketDataAPI
 
 
 class MarketPanel:
-    """市场总览面板 — 支持懒加载"""
+    """市场总览面板"""
 
     def __init__(self, parent: tk.Widget, root: tk.Tk):
         self._parent = parent
@@ -21,8 +21,6 @@ class MarketPanel:
         self._market_chart_manager: Optional[MarketChartManager] = None
         self._market_date_entry: Optional[ttk.Entry] = None
         self._market_status_label: Optional[tk.Label] = None
-
-    # ── 懒加载接口 ───────────────────────────────────────
 
     def is_built(self) -> bool:
         return self._market_chart_manager is not None
@@ -38,13 +36,10 @@ class MarketPanel:
     def load_data(self):
         self._load_market_data()
 
-    # ── UI 构建 ─────────────────────────────────────────
-
     def _create_market_overview(self):
         self._parent.columnconfigure(0, weight=1)
         self._parent.rowconfigure(1, weight=1)
 
-        # 工具栏
         toolbar = tk.Frame(self._parent, bg='white',
                            highlightbackground='#dee2e6', highlightthickness=1)
         toolbar.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5), padx=5)
@@ -80,7 +75,6 @@ class MarketPanel:
         )
         self._market_status_label.pack(side=tk.RIGHT)
 
-        # 图表区域
         chart_area = tk.Frame(self._parent, bg='white', relief='flat', bd=1)
         chart_area.configure(highlightbackground='#dee2e6', highlightthickness=1)
         chart_area.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=(0, 5))
@@ -88,7 +82,6 @@ class MarketPanel:
         self._market_chart_manager = MarketChartManager(chart_area)
         self._market_chart_manager.show_loading()
 
-    # ── 数据加载 ─────────────────────────────────────────
 
     def _on_market_refresh(self):
         self._load_market_data()

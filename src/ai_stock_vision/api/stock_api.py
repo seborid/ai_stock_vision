@@ -158,7 +158,6 @@ class StockDataAPI:
         today = datetime.now().strftime('%Y%m%d')
         last_date = historical_data[-1]['date'].replace('-', '')
 
-        # 历史数据已是最新（包含今天），直接用缓存，不再额外请求
         if last_date >= today and len(historical_data) >= 2:
             last = historical_data[-1]
             prev = historical_data[-2]
@@ -170,7 +169,6 @@ class StockDataAPI:
             volume = last['volume']
             timestamp = last['date']
         else:
-            # 缓存不是今天，才发请求获取最新数据
             start_date = (datetime.now() - timedelta(days=10)).strftime('%Y%m%d')
             symbol = self._to_tx_symbol(stock_code)
 
@@ -226,17 +224,15 @@ class StockDataAPI:
         }
 
     def get_stock_from_cache(self, stock_code: str) -> Optional[Dict[str, Any]]:
-        """仅从本地缓存读取股票数据，不发网络请求"""
+        """从本地缓存读取股票数据"""
         code = self._strip_prefix(stock_code)
 
-        # 读取 info 缓存
         info_path = self._info_path(code)
         if not os.path.exists(info_path):
             return None
         with open(info_path, 'r', encoding='utf-8') as f:
             stock_info = json.load(f)
 
-        # 读取 history 缓存
         historical_data = self._load_history(code)
         if not historical_data or len(historical_data) < 2:
             return None

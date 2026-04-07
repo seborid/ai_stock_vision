@@ -9,7 +9,7 @@ import pandas as pd
 
 
 class MarketDataAPI:
-    """市场数据 API — 封装市场级 akshare 调用，按日期 JSON 缓存"""
+    """市场数据 API，提供沪市总貌、雪球热度排行榜、行业板块成交、地区交易排名等数据接口"""
 
     def __init__(self):
         self.data_dir = os.path.join(os.path.expanduser('~'), '.ai_stock_vision', 'data')
@@ -88,7 +88,7 @@ class MarketDataAPI:
             return f'{m.group(1)}-{m.group(2)}'
         return cache_suffix
 
-    # ── 1. 沪市总貌 ───────────────────────────────────────
+    #沪市总貌 
     def get_sse_summary(self) -> Optional[pd.DataFrame]:
         date_key = self._latest_trading_date()
         cached = self._load_cache('sse_summary', date_key)
@@ -111,7 +111,7 @@ class MarketDataAPI:
             return pd.DataFrame(data)
         return None
 
-    # ── 2. 雪球热度排行榜 ─────────────────────────────────
+    #雪球热度排行榜
     def get_xq_hot_follow(self) -> Optional[pd.DataFrame]:
         date_key = datetime.now().strftime('%Y%m%d')
         cached = self._load_cache('xq_hot_follow', date_key)
@@ -132,7 +132,7 @@ class MarketDataAPI:
             return pd.DataFrame(data)
         return None
 
-    # ── 3. 行业板块成交 ──────────────────────────────────
+    # 行业板块成交
     def get_szse_sector_summary(self, symbol: str = "当年",
                                 date: Optional[str] = None) -> Optional[pd.DataFrame]:
         if date is None:
@@ -158,7 +158,7 @@ class MarketDataAPI:
             return pd.DataFrame(data)
         return None
 
-    # ── 4. 地区交易排名 ──────────────────────────────────
+    #地区交易排名
     def get_szse_area_summary(self, date: Optional[str] = None) -> Optional[pd.DataFrame]:
         if date is None:
             date = self._current_month_str()

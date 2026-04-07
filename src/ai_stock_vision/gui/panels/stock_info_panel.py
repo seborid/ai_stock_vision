@@ -6,7 +6,7 @@ from ..constants import COLORS, COLOR_UP, COLOR_DOWN, COLOR_FLAT
 
 
 class StockInfoPanel:
-    """股票信息展示面板 — 拥有 current_data 作为唯一数据源"""
+    """股票信息展示面板"""
 
     def __init__(self, parent: tk.Widget, on_add_to_quick_list: Callable[[], None]):
         self._on_add_to_quick_list = on_add_to_quick_list
@@ -108,8 +108,6 @@ class StockInfoPanel:
             detail_label.grid(row=row, column=col + 1, sticky=tk.W, padx=(0, 30))
 
             setattr(self, f'{attr_name}_label', detail_label)
-
-    # ── 公共方法 ─────────────────────────────────────────
 
     def update_display(self, data: Dict[str, Any]):
         self.current_data = data

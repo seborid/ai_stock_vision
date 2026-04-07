@@ -8,7 +8,7 @@ from ...api.openclaw_client import OpenClawClient
 
 
 class ChatPanel:
-    """AI 聊天面板 — 完全自包含，仅通过回调获取当前股票数据"""
+    """AI 聊天面板"""
 
     def __init__(self, parent: tk.Widget, root: tk.Tk,
                  get_current_data: Callable[[], Optional[Dict[str, Any]]]):
