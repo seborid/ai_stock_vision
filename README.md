@@ -2,6 +2,9 @@
 
 AI 股票可视化桌面工具，基于 Tkinter + Matplotlib，集成 OpenClaw AI 助手。
 
+github链接：  
+[https://github.com/seborid/ai_stock_vision](https://github.com/seborid/ai_stock_vision)
+
 ## 功能
 
 - 个股行情查询
